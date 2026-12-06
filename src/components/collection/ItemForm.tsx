@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Disc3, ExternalLink, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Disc3, ExternalLink, ImageDown, Loader2, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
   CD_SUBFORMATS,
@@ -11,6 +11,7 @@ import {
   type MediaFormat,
 } from '../../types/collection';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
+import { fetchCoverArt } from '../../services/coverArt';
 
 export interface ItemFormValues {
   artist: string;
@@ -83,6 +84,28 @@ export function ItemForm({
   const [showMore, setShowMore] = useState(expandDetailsByDefault);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [fetchingCover, setFetchingCover] = useState(false);
+
+  const handleFindCover = async () => {
+    if (!values.artist.trim() && !values.title.trim()) return;
+    setFetchingCover(true);
+    try {
+      const res = await fetchCoverArt(values.artist, values.title);
+      if (res) {
+        setValues((prev) => {
+          const next = {
+            ...prev,
+            coverImageUrl: res.coverImageUrl,
+            genre: prev.genre || res.primaryGenre || '',
+          };
+          onChange?.(next);
+          return next;
+        });
+      }
+    } finally {
+      setFetchingCover(false);
+    }
+  };
 
   useEffect(() => {
     setValues(initialValues);
@@ -248,17 +271,34 @@ export function ItemForm({
         </div>
       </div>
 
-      {/* Zero-Cost Discogs Price Lookup */}
+      {/* Zero-Cost Discogs Price Lookup & Official Cover Art Lookup */}
       {canOpenDiscogs && (
-        <a
-          href={discogsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/20 active:scale-[0.98]"
-        >
-          <ExternalLink className="h-4 w-4" />
-          {t('form.searchDiscogs')}
-        </a>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <a
+            href={discogsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/20 active:scale-[0.98]"
+          >
+            <ExternalLink className="h-4 w-4" />
+            {t('form.searchDiscogs')}
+          </a>
+          {(values.artist.trim() || values.title.trim()) && (
+            <button
+              type="button"
+              disabled={fetchingCover}
+              onClick={handleFindCover}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/20 active:scale-[0.98] disabled:opacity-60"
+            >
+              {fetchingCover ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ImageDown className="h-4 w-4" />
+              )}
+              {t('form.findCover')}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Expandable Extra Details */}

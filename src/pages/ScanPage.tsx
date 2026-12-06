@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { findDuplicates } from '../services/duplicateDetector';
 import { lookupBarcodeMusicBrainz } from '../services/musicBrainz';
+import { fetchCoverArt } from '../services/coverArt';
 import type { GeminiCoverResult } from '../services/geminiVision';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { CoverAIScanner } from '../components/scanner/CoverAIScanner';
@@ -67,6 +68,15 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
     try {
       const meta = await lookupBarcodeMusicBrainz(barcode);
       if (meta) {
+        let coverUrl = meta.coverImageUrl ?? '';
+        let genre = '';
+        if (!coverUrl && (meta.artist || meta.title)) {
+          const art = await fetchCoverArt(meta.artist, meta.title);
+          if (art) {
+            coverUrl = art.coverImageUrl;
+            genre = art.primaryGenre ?? '';
+          }
+        }
         const enriched = createEmptyFormValues({
           barcode,
           artist: meta.artist,
@@ -76,7 +86,8 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
           releaseYear: meta.releaseYear ? String(meta.releaseYear) : '',
           label: meta.label ?? '',
           catalogNumber: meta.catalogNumber ?? '',
-          coverImageUrl: meta.coverImageUrl ?? '',
+          genre,
+          coverImageUrl: coverUrl,
           source: 'barcode',
         });
         setScannedValues(enriched);
@@ -91,7 +102,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
     }
   };
 
-  const handleAiResult = (result: GeminiCoverResult) => {
+  const handleAiResult = async (result: GeminiCoverResult) => {
     const fmt = result.format ?? 'vinyl';
     const initial = createEmptyFormValues({
       artist: result.artist,
@@ -106,11 +117,39 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
     setScannedValues(initial);
     setLiveValues(initial);
     setFormKey((k) => k + 1);
-    setStatusNote(
-      result.confidence
-        ? `${t('scan.aiExtracted')} (${t('scan.aiConfidence')}: ${result.confidence})`
-        : t('scan.aiExtracted'),
-    );
+    const aiNote = result.confidence
+      ? `${t('scan.aiExtracted')} (${t('scan.aiConfidence')}: ${result.confidence})`
+      : t('scan.aiExtracted');
+    setStatusNote(aiNote);
+
+    if (!isOnline || (!result.artist && !result.title)) return;
+
+    setLookupLoading(true);
+    try {
+      const art = await fetchCoverArt(result.artist, result.title);
+      if (art) {
+        setScannedValues((prev) =>
+          prev
+            ? {
+                ...prev,
+                coverImageUrl: prev.coverImageUrl || art.coverImageUrl,
+                genre: prev.genre || art.primaryGenre || '',
+              }
+            : prev,
+        );
+        setLiveValues((prev) =>
+          prev
+            ? {
+                ...prev,
+                coverImageUrl: prev.coverImageUrl || art.coverImageUrl,
+                genre: prev.genre || art.primaryGenre || '',
+              }
+            : prev,
+        );
+      }
+    } finally {
+      setLookupLoading(false);
+    }
   };
 
   const resetScanner = () => {
@@ -174,7 +213,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
               {lookupLoading ? (
                 <span className="inline-flex items-center gap-1.5 text-sky-300">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {t('scan.lookingUpBarcode')}
+                  {mode === 'ai_cover' ? t('scan.fetchingCover') : t('scan.lookingUpBarcode')}
                 </span>
               ) : (
                 statusNote && <span className="text-zinc-300">{statusNote}</span>

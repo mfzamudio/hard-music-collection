@@ -2,6 +2,9 @@
 
 > An offline-first Android Progressive Web App (PWA) for Vinyl and CD crate-diggers — scan barcodes or vintage album covers, stop buying duplicates in thrift stores, verify market value on Discogs, and sync your inventory to Google Drive at **$0/month** infrastructure cost.
 
+**Live PWA Demo:** [https://mzamudio.com/hard-music-collection/](https://mzamudio.com/hard-music-collection/)
+
+![CI & Deploy](https://github.com/mfzamudio/hard-music-collection/actions/workflows/deploy.yml/badge.svg)
 ![React](https://img.shields.io/badge/React-19-18181b?logo=react&logoColor=61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-18181b?logo=typescript&logoColor=3178c6)
 ![Vite PWA](https://img.shields.io/badge/Vite-PWA-18181b?logo=vite&logoColor=f59e0b)

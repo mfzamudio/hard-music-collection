@@ -44,7 +44,10 @@
     "noResults": "No records match your search.",
     "scanFirst": "Scan First Record",
     "addManual": "Add Manually",
-    "treasureBadge": "Treasure"
+    "treasureBadge": "Treasure",
+    "fetchMissingCovers": "Fetch Missing Covers",
+    "fetchingCovers": "Fetching covers...",
+    "coversUpdated": "Covers updated"
   },
   "scan": {
     "modeBarcode": "Barcode",
@@ -68,6 +71,7 @@
     "aiGoToSettings": "Open Settings",
     "aiExtracted": "AI identified this release — review before saving",
     "aiConfidence": "Confidence",
+    "fetchingCover": "Finding official album cover...",
     "scanAnother": "Discard & Scan Next",
     "rescan": "Scan Again"
   },
@@ -115,6 +119,7 @@
     "saveUpdate": "Save Changes",
     "cancel": "Cancel",
     "searchDiscogs": "Check Value on Discogs",
+    "findCover": "Find Cover Art",
     "requiredError": "Artist and Album Title are required.",
     "savedToast": "Saved to your collection!",
     "updatedToast": "Record updated!",

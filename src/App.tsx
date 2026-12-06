@@ -183,9 +183,12 @@ export function App() {
       {activeTab === 'collection' && (
         <CollectionPage
           items={items}
+          isOnline={isOnline}
           onNavigate={setActiveTab}
           onUpdateItem={handleUpdateItem}
           onDeleteItem={handleDeleteItem}
+          onCoversUpdated={scheduleBackgroundSync}
+          onToast={showToast}
         />
       )}
 

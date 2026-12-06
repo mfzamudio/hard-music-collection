@@ -46,24 +46,32 @@ let activeAccessToken: string | null = null;
 let tokenExpiresAt = 0;
 let gisScriptPromise: Promise<void> | null = null;
 
+export function sanitizeGoogleClientId(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\s+/g, '')
+    .replace(/\/+$/, '');
+}
+
 export function getGoogleClientId(): string {
   try {
-    const saved = localStorage.getItem(DRIVE_CLIENT_ID_KEY)?.trim();
-    if (saved) return saved;
+    const saved = localStorage.getItem(DRIVE_CLIENT_ID_KEY);
+    if (saved) return sanitizeGoogleClientId(saved);
   } catch {
     // ignore
   }
-  const envVal = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim();
-  return envVal || '';
+  const envVal = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
+  return sanitizeGoogleClientId(envVal);
 }
 
 export function setGoogleClientId(clientId: string): void {
   try {
-    const trimmed = clientId.trim();
-    if (!trimmed) {
+    const cleaned = sanitizeGoogleClientId(clientId);
+    if (!cleaned) {
       localStorage.removeItem(DRIVE_CLIENT_ID_KEY);
     } else {
-      localStorage.setItem(DRIVE_CLIENT_ID_KEY, trimmed);
+      localStorage.setItem(DRIVE_CLIENT_ID_KEY, cleaned);
     }
   } catch {
     // ignore

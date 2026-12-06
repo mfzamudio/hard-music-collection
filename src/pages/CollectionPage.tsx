@@ -1,29 +1,63 @@
 import { useMemo, useState } from 'react';
-import { Disc3, PlusCircle, ScanBarcode, Search, Sparkles, X } from 'lucide-react';
+import { Disc3, ImageDown, Loader2, PlusCircle, ScanBarcode, Search, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { AppTab, CollectionItem, CollectionItemDraft, MediaFormat } from '../types/collection';
 import { computeStats } from '../db/repository';
 import { normalizeText } from '../services/normalize';
+import { backfillMissingCovers, type CoverBackfillProgress } from '../services/coverArt';
 import { ItemDetailModal } from '../components/collection/ItemDetailModal';
 
 type SortMode = 'newest' | 'artist' | 'title' | 'year';
 
 interface CollectionPageProps {
   items: CollectionItem[];
+  isOnline: boolean;
   onNavigate: (tab: AppTab) => void;
   onUpdateItem: (id: string, draft: CollectionItemDraft) => Promise<void>;
   onDeleteItem: (id: string) => Promise<void>;
+  onCoversUpdated: () => void;
+  onToast: (message: string) => void;
 }
 
-export function CollectionPage({ items, onNavigate, onUpdateItem, onDeleteItem }: CollectionPageProps) {
+export function CollectionPage({
+  items,
+  isOnline,
+  onNavigate,
+  onUpdateItem,
+  onDeleteItem,
+  onCoversUpdated,
+  onToast,
+}: CollectionPageProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
   const [treasuresOnly, setTreasuresOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('newest');
   const [selectedItem, setSelectedItem] = useState<CollectionItem | null>(null);
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillProgress, setBackfillProgress] = useState<CoverBackfillProgress | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const stats = useMemo(() => computeStats(items), [items]);
+  const missingCoverCount = useMemo(
+    () => items.filter((i) => !i.deletedAt && !i.coverImageUrl).length,
+    [items],
+  );
+
+  const handleBackfillCovers = async () => {
+    if (!isOnline || backfilling) return;
+    setBackfilling(true);
+    setBackfillProgress(null);
+    try {
+      const found = await backfillMissingCovers(items, setBackfillProgress);
+      if (found > 0) {
+        onCoversUpdated();
+      }
+      onToast(`${t('collection.coversUpdated')}: ${found}`);
+    } finally {
+      setBackfilling(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const qNorm = normalizeText(query);
@@ -140,6 +174,33 @@ export function CollectionPage({ items, onNavigate, onUpdateItem, onDeleteItem }
         </select>
       </div>
 
+      {/* 1-Tap Cover Art Backfill for Records Missing Official Artwork */}
+      {isOnline && missingCoverCount > 0 && (
+        <button
+          type="button"
+          disabled={backfilling}
+          onClick={handleBackfillCovers}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 active:scale-[0.99] disabled:opacity-70"
+        >
+          {backfilling ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>
+                {t('collection.fetchingCovers')}{' '}
+                {backfillProgress ? `(${backfillProgress.completed}/${backfillProgress.total})` : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <ImageDown className="h-4 w-4 text-amber-400" />
+              <span>
+                {t('collection.fetchMissingCovers')} ({missingCoverCount})
+              </span>
+            </>
+          )}
+        </button>
+      )}
+
       {/* Empty State */}
       {items.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-12 text-center">
@@ -178,11 +239,12 @@ export function CollectionPage({ items, onNavigate, onUpdateItem, onDeleteItem }
               onClick={() => setSelectedItem(item)}
               className="flex w-full items-center gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-3 text-left transition hover:border-zinc-700 active:scale-[0.99]"
             >
-              {item.coverImageUrl ? (
+              {item.coverImageUrl && !brokenImages[item.id] ? (
                 <img
                   src={item.coverImageUrl}
                   alt={item.title}
                   loading="lazy"
+                  onError={() => setBrokenImages((prev) => ({ ...prev, [item.id]: true }))}
                   className="h-14 w-14 shrink-0 rounded-xl bg-zinc-800 object-cover"
                 />
               ) : (

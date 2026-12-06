@@ -44,7 +44,10 @@
     "noResults": "No hay discos que coincidan con tu búsqueda.",
     "scanFirst": "Escanear Primer Disco",
     "addManual": "Agregar Manualmente",
-    "treasureBadge": "Tesoro"
+    "treasureBadge": "Tesoro",
+    "fetchMissingCovers": "Buscar Carátulas Faltantes",
+    "fetchingCovers": "Buscando carátulas...",
+    "coversUpdated": "Carátulas actualizadas"
   },
   "scan": {
     "modeBarcode": "Código de barras",
@@ -68,6 +71,7 @@
     "aiGoToSettings": "Ir a Ajustes",
     "aiExtracted": "La IA identificó este lanzamiento — verifica antes de guardar",
     "aiConfidence": "Confianza",
+    "fetchingCover": "Buscando carátula oficial...",
     "scanAnother": "Descartar y Escanear Otro",
     "rescan": "Escanear de Nuevo"
   },
@@ -115,6 +119,7 @@
     "saveUpdate": "Guardar Cambios",
     "cancel": "Cancelar",
     "searchDiscogs": "Ver Precio en Discogs",
+    "findCover": "Buscar Carátula",
     "requiredError": "Artista y Título del Álbum son obligatorios.",
     "savedToast": "¡Guardado en tu colección!",
     "updatedToast": "¡Disco actualizado!",
