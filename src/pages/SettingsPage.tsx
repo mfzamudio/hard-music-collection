@@ -1,0 +1,461 @@
+import React, { useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  Download,
+  Globe,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  Upload,
+  Vibrate,
+  AlertCircle,
+} from 'lucide-react';
+import { useI18n } from '../i18n';
+import type { SyncStatus } from '../types/collection';
+import {
+  clearAllLocalItems,
+  getLastManualBackupAt,
+  getLastSyncedAt,
+} from '../db/repository';
+import {
+  disconnectGoogleDrive,
+  getGoogleClientId,
+  isDriveLinked,
+  setGoogleClientId,
+} from '../services/googleDriveSync';
+import {
+  DEFAULT_GEMINI_MODEL,
+  getGeminiApiKey,
+  getGeminiModelId,
+  setGeminiApiKey,
+  setGeminiModelId,
+  testGeminiConnection,
+} from '../services/geminiVision';
+import {
+  exportCollectionCsv,
+  exportCollectionJson,
+  importCollectionFromText,
+} from '../services/backupExport';
+import { isHapticsEnabled, setHapticsEnabled } from '../components/scanner/BarcodeScanner';
+
+interface SettingsPageProps {
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  onDriveSync: (interactive: boolean) => Promise<void>;
+  onDriveDisconnect: () => void;
+  onDataMutated: () => void;
+  onToast: (message: string) => void;
+}
+
+export function SettingsPage({
+  syncStatus,
+  syncError,
+  onDriveSync,
+  onDriveDisconnect,
+  onDataMutated,
+  onToast,
+}: SettingsPageProps) {
+  const { lang, setLang, t } = useI18n();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [driveClientId, setDriveClientIdState] = useState(getGoogleClientId);
+  const [driveLinked, setDriveLinked] = useState(isDriveLinked);
+  const [geminiKey, setGeminiKeyState] = useState(getGeminiApiKey);
+  const [geminiModel, setGeminiModelState] = useState(getGeminiModelId);
+  const [testingGemini, setTestingGemini] = useState(false);
+  const [geminiFeedback, setGeminiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [haptics, setHaptics] = useState(isHapticsEnabled);
+  const [lastBackup, setLastBackup] = useState<string | null>(getLastManualBackupAt);
+
+  const lastSynced = getLastSyncedAt();
+
+  const handleSaveDriveClientId = (val: string) => {
+    setDriveClientIdState(val);
+    setGoogleClientId(val);
+  };
+
+  const handleConnectDrive = async () => {
+    setGoogleClientId(driveClientId);
+    await onDriveSync(true);
+    setDriveLinked(isDriveLinked());
+  };
+
+  const handleDisconnectDrive = () => {
+    disconnectGoogleDrive();
+    setDriveLinked(false);
+    onDriveDisconnect();
+  };
+
+  const handleSaveGemini = () => {
+    setGeminiApiKey(geminiKey);
+    setGeminiModelId(geminiModel || DEFAULT_GEMINI_MODEL);
+    setGeminiFeedback({ ok: true, msg: t('settings.geminiSaved') });
+  };
+
+  const handleTestGemini = async () => {
+    if (!geminiKey.trim()) return;
+    setTestingGemini(true);
+    setGeminiFeedback(null);
+    try {
+      await testGeminiConnection(geminiKey, geminiModel || DEFAULT_GEMINI_MODEL);
+      setGeminiApiKey(geminiKey);
+      setGeminiModelId(geminiModel || DEFAULT_GEMINI_MODEL);
+      setGeminiFeedback({ ok: true, msg: t('settings.geminiTestOk') });
+    } catch (err) {
+      setGeminiFeedback({
+        ok: false,
+        msg: err instanceof Error ? err.message : 'Connection failed',
+      });
+    } finally {
+      setTestingGemini(false);
+    }
+  };
+
+  const handleClearGemini = () => {
+    setGeminiKeyState('');
+    setGeminiApiKey('');
+    setGeminiFeedback(null);
+  };
+
+  const handleExportJson = async () => {
+    await exportCollectionJson();
+    setLastBackup(getLastManualBackupAt());
+  };
+
+  const handleExportCsv = async () => {
+    await exportCollectionCsv();
+    setLastBackup(getLastManualBackupAt());
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFeedback(null);
+
+    try {
+      const content = await file.text();
+      const count = await importCollectionFromText(file.name, content, importMode);
+      setImportFeedback(`${t('settings.importSuccess')}: ${count}`);
+      onDataMutated();
+      onToast(`${t('settings.importSuccess')} (${count})`);
+    } catch (err) {
+      setImportFeedback(err instanceof Error ? err.message : 'Import failed');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleClearLocal = async () => {
+    if (!window.confirm(t('settings.confirmClearLocal'))) return;
+    await clearAllLocalItems();
+    onDataMutated();
+    onToast(t('form.deletedToast'));
+  };
+
+  const formatTimestamp = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString() : t('sync.never');
+
+  return (
+    <div className="space-y-4 pb-6">
+      <h2 className="text-lg font-bold text-zinc-100">{t('settings.title')}</h2>
+
+      {/* Language Switch */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+          <Globe className="h-4 w-4 text-amber-400" />
+          <span>{t('settings.languageTitle')}</span>
+        </div>
+        <p className="text-xs text-zinc-400">{t('settings.languageDesc')}</p>
+        <div className="grid grid-cols-2 gap-2">
+          {(['en', 'es'] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLang(code)}
+              className={`rounded-xl border py-2 text-xs font-bold transition ${
+                lang === code
+                  ? 'border-amber-500 bg-amber-500/20 text-amber-300'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+              }`}
+            >
+              {code === 'en' ? 'English (EN)' : 'Español (ES)'}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Google Drive Cloud Sync */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <Cloud className="h-4 w-4 text-sky-400" />
+            <span>{t('settings.driveTitle')}</span>
+          </div>
+          <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+            {t(`sync.${syncStatus === 'reconnect_needed' ? 'reconnect' : syncStatus === 'not_connected' ? 'notConnected' : syncStatus}`)}
+          </span>
+        </div>
+
+        <p className="text-xs text-zinc-400">{t('settings.driveDesc')}</p>
+
+        <div>
+          <label className="mb-1 block text-xs text-zinc-300">{t('settings.driveClientId')}</label>
+          <input
+            type="text"
+            value={driveClientId}
+            onChange={(e) => handleSaveDriveClientId(e.target.value)}
+            placeholder={t('settings.driveClientIdPlaceholder')}
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
+          />
+          <p className="mt-1 text-[11px] text-zinc-500">{t('settings.driveClientIdHint')}</p>
+        </div>
+
+        <p className="text-[11px] text-zinc-400">
+          {t('sync.lastSynced')}: <strong className="text-zinc-200">{formatTimestamp(lastSynced)}</strong>
+        </p>
+
+        {syncError && (
+          <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{syncError}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!driveClientId.trim() || syncStatus === 'syncing'}
+            onClick={handleConnectDrive}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-3 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-sky-400 disabled:opacity-50"
+          >
+            {syncStatus === 'syncing' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {driveLinked ? t('sync.syncNow') : t('sync.connect')}
+          </button>
+
+          {driveLinked && (
+            <button
+              type="button"
+              onClick={handleDisconnectDrive}
+              className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+            >
+              {t('sync.disconnect')}
+            </button>
+          )}
+        </div>
+
+        <p className="text-[11px] text-zinc-500">{t('settings.driveTokenNote')}</p>
+      </section>
+
+      {/* Gemini AI Cover Scanner */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+          <KeyRound className="h-4 w-4 text-amber-400" />
+          <span>{t('settings.geminiTitle')}</span>
+        </div>
+        <p className="text-xs text-zinc-400">{t('settings.geminiDesc')}</p>
+
+        <div className="space-y-2.5">
+          <div>
+            <label className="mb-1 block text-xs text-zinc-300">{t('settings.geminiKey')}</label>
+            <input
+              type="password"
+              value={geminiKey}
+              onChange={(e) => setGeminiKeyState(e.target.value)}
+              placeholder={t('settings.geminiKeyPlaceholder')}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-zinc-300">{t('settings.geminiModel')}</label>
+            <input
+              type="text"
+              value={geminiModel}
+              onChange={(e) => setGeminiModelState(e.target.value)}
+              placeholder={DEFAULT_GEMINI_MODEL}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-amber-500 focus:outline-none"
+            />
+            <p className="mt-1 text-[11px] text-zinc-500">{t('settings.geminiModelHint')}</p>
+          </div>
+        </div>
+
+        {geminiFeedback && (
+          <div
+            className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+              geminiFeedback.ok
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+            }`}
+          >
+            {geminiFeedback.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            )}
+            <span>{geminiFeedback.msg}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleSaveGemini}
+            className="flex-1 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-400"
+          >
+            {t('settings.geminiSave')}
+          </button>
+          <button
+            type="button"
+            disabled={!geminiKey.trim() || testingGemini}
+            onClick={handleTestGemini}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            {testingGemini && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t('settings.geminiTest')}
+          </button>
+          {geminiKey && (
+            <button
+              type="button"
+              onClick={handleClearGemini}
+              className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300"
+            >
+              {t('settings.geminiClear')}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Manual Backup & Restore */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+          <Download className="h-4 w-4 text-emerald-400" />
+          <span>{t('settings.backupTitle')}</span>
+        </div>
+        <p className="text-xs text-zinc-400">{t('settings.backupDesc')}</p>
+        <p className="text-[11px] text-zinc-400">
+          {t('settings.lastManualBackup')}: <strong className="text-zinc-200">{formatTimestamp(lastBackup)}</strong>
+        </p>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {t('settings.exportJson')}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {t('settings.exportCsv')}
+          </button>
+        </div>
+
+        <div className="space-y-2 border-t border-zinc-800 pt-3">
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setImportMode('merge')}
+              className={`rounded-xl border px-2.5 py-2 font-medium ${
+                importMode === 'merge'
+                  ? 'border-amber-500 bg-amber-500/15 text-amber-200'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+              }`}
+            >
+              {t('settings.importModeMerge')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode('replace')}
+              className={`rounded-xl border px-2.5 py-2 font-medium ${
+                importMode === 'replace'
+                  ? 'border-rose-500 bg-rose-500/15 text-rose-200'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+              }`}
+            >
+              {t('settings.importModeReplace')}
+            </button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.csv,application/json,text/csv"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            {t('settings.importFile')}
+          </button>
+
+          {importFeedback && (
+            <p className="text-xs text-emerald-300">{importFeedback}</p>
+          )}
+        </div>
+      </section>
+
+      {/* Scanner Haptics */}
+      <section className="flex items-center justify-between rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4">
+        <div className="flex items-center gap-2.5">
+          <Vibrate className="h-4 w-4 text-zinc-400" />
+          <div>
+            <p className="text-sm font-bold text-zinc-100">{t('settings.hapticsTitle')}</p>
+            <p className="text-xs text-zinc-400">{t('settings.hapticsDesc')}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={haptics}
+          onClick={() => {
+            const next = !haptics;
+            setHaptics(next);
+            setHapticsEnabled(next);
+          }}
+          className={`relative h-6 w-11 rounded-full transition ${
+            haptics ? 'bg-amber-500' : 'bg-zinc-700'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-zinc-950 transition ${
+              haptics ? 'left-[22px]' : 'left-0.5'
+            }`}
+          />
+        </button>
+      </section>
+
+      {/* Danger Zone */}
+      <section className="rounded-3xl border border-rose-500/25 bg-rose-500/5 p-4 space-y-2.5">
+        <p className="text-xs font-bold uppercase tracking-wider text-rose-400">
+          {t('settings.dangerTitle')}
+        </p>
+        <button
+          type="button"
+          onClick={handleClearLocal}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+        >
+          <Trash2 className="h-4 w-4" />
+          {t('settings.clearLocal')}
+        </button>
+      </section>
+    </div>
+  );
+}

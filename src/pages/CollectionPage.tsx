@@ -1,0 +1,244 @@
+import { useMemo, useState } from 'react';
+import { Disc3, PlusCircle, ScanBarcode, Search, Sparkles, X } from 'lucide-react';
+import { useI18n } from '../i18n';
+import type { AppTab, CollectionItem, CollectionItemDraft, MediaFormat } from '../types/collection';
+import { computeStats } from '../db/repository';
+import { normalizeText } from '../services/normalize';
+import { ItemDetailModal } from '../components/collection/ItemDetailModal';
+
+type SortMode = 'newest' | 'artist' | 'title' | 'year';
+
+interface CollectionPageProps {
+  items: CollectionItem[];
+  onNavigate: (tab: AppTab) => void;
+  onUpdateItem: (id: string, draft: CollectionItemDraft) => Promise<void>;
+  onDeleteItem: (id: string) => Promise<void>;
+}
+
+export function CollectionPage({ items, onNavigate, onUpdateItem, onDeleteItem }: CollectionPageProps) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState('');
+  const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
+  const [treasuresOnly, setTreasuresOnly] = useState(false);
+  const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [selectedItem, setSelectedItem] = useState<CollectionItem | null>(null);
+
+  const stats = useMemo(() => computeStats(items), [items]);
+
+  const filtered = useMemo(() => {
+    const qNorm = normalizeText(query);
+    const qRaw = query.trim().toLowerCase();
+
+    const list = items.filter((item) => {
+      if (formatFilter !== 'all' && item.format !== formatFilter) return false;
+      if (treasuresOnly && !item.isTreasure) return false;
+      if (!qRaw) return true;
+
+      return (
+        item.normalizedArtist.includes(qNorm) ||
+        item.normalizedTitle.includes(qNorm) ||
+        item.artist.toLowerCase().includes(qRaw) ||
+        item.title.toLowerCase().includes(qRaw) ||
+        (item.barcode && item.barcode.includes(qRaw.replace(/\D/g, '') || qRaw)) ||
+        (item.catalogNumber && item.catalogNumber.toLowerCase().includes(qRaw)) ||
+        (item.label && item.label.toLowerCase().includes(qRaw)) ||
+        (item.notes && item.notes.toLowerCase().includes(qRaw))
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortMode === 'artist') return a.normalizedArtist.localeCompare(b.normalizedArtist);
+      if (sortMode === 'title') return a.normalizedTitle.localeCompare(b.normalizedTitle);
+      if (sortMode === 'year') return (b.releaseYear ?? 0) - (a.releaseYear ?? 0);
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [items, query, formatFilter, treasuresOnly, sortMode]);
+
+  return (
+    <div className="space-y-4">
+      {/* Stats Strip */}
+      <div className="grid grid-cols-4 gap-2">
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
+          <p className="text-lg font-bold text-zinc-100">{stats.total}</p>
+          <p className="text-[11px] text-zinc-400">{t('collection.statsTotal')}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
+          <p className="text-lg font-bold text-amber-400">{stats.vinyls}</p>
+          <p className="text-[11px] text-zinc-400">{t('collection.statsVinyl')}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
+          <p className="text-lg font-bold text-sky-400">{stats.cds}</p>
+          <p className="text-[11px] text-zinc-400">{t('collection.statsCd')}</p>
+        </div>
+        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
+          <p className="text-lg font-bold text-emerald-400">${Math.round(stats.totalSpent)}</p>
+          <p className="text-[11px] text-zinc-400">{t('collection.statsSpent')}</p>
+        </div>
+      </div>
+
+      {/* Search Bar */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('collection.searchPlaceholder')}
+          className="w-full rounded-2xl border border-zinc-800 bg-zinc-900 py-3 pl-10 pr-9 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:text-zinc-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Filter & Sort Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          {(['all', 'vinyl', 'cd'] as const).map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              onClick={() => setFormatFilter(fmt)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                formatFilter === fmt
+                  ? 'bg-amber-500 text-zinc-950'
+                  : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+              }`}
+            >
+              {t(`collection.${fmt}`)}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setTreasuresOnly((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              treasuresOnly
+                ? 'bg-amber-400/25 text-amber-200 border border-amber-400/50'
+                : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            {t('collection.treasuresOnly')}
+          </button>
+        </div>
+
+        <select
+          value={sortMode}
+          onChange={(e) => setSortMode(e.target.value as SortMode)}
+          className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 focus:border-amber-500 focus:outline-none"
+        >
+          <option value="newest">{t('collection.sortNewest')}</option>
+          <option value="artist">{t('collection.sortArtist')}</option>
+          <option value="title">{t('collection.sortTitle')}</option>
+          <option value="year">{t('collection.sortYear')}</option>
+        </select>
+      </div>
+
+      {/* Empty State */}
+      {items.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-12 text-center">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+            <Disc3 className="h-8 w-8" />
+          </div>
+          <h2 className="text-base font-bold text-zinc-100">{t('collection.emptyTitle')}</h2>
+          <p className="mx-auto mt-1 max-w-xs text-xs text-zinc-400">{t('collection.emptySubtitle')}</p>
+          <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('scan')}
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 transition hover:bg-amber-400"
+            >
+              <ScanBarcode className="h-4 w-4" />
+              {t('collection.scanFirst')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('add')}
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-zinc-800"
+            >
+              <PlusCircle className="h-4 w-4" />
+              {t('collection.addManual')}
+            </button>
+          </div>
+        </div>
+      ) : filtered.length === 0 ? (
+        <p className="py-10 text-center text-sm text-zinc-500">{t('collection.noResults')}</p>
+      ) : (
+        <div className="space-y-2.5">
+          {filtered.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSelectedItem(item)}
+              className="flex w-full items-center gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-3 text-left transition hover:border-zinc-700 active:scale-[0.99]"
+            >
+              {item.coverImageUrl ? (
+                <img
+                  src={item.coverImageUrl}
+                  alt={item.title}
+                  loading="lazy"
+                  className="h-14 w-14 shrink-0 rounded-xl bg-zinc-800 object-cover"
+                />
+              ) : (
+                <div
+                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${
+                    item.format === 'vinyl'
+                      ? 'bg-amber-500/15 text-amber-400'
+                      : 'bg-sky-500/15 text-sky-400'
+                  }`}
+                >
+                  <Disc3 className="h-7 w-7" />
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-bold text-zinc-100">{item.title}</p>
+                  {item.isTreasure && <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                </div>
+                <p className="truncate text-xs text-zinc-400">{item.artist}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 font-semibold uppercase ${
+                      item.format === 'vinyl'
+                        ? 'bg-amber-500/15 text-amber-300'
+                        : 'bg-sky-500/15 text-sky-300'
+                    }`}
+                  >
+                    {item.format === 'vinyl' ? t('collection.vinyl') : t('collection.cd')}
+                  </span>
+                  {item.releaseYear && <span className="text-zinc-400">{item.releaseYear}</span>}
+                  {item.mediaCondition && (
+                    <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-zinc-300">
+                      {item.mediaCondition}
+                    </span>
+                  )}
+                  {item.catalogNumber && (
+                    <span className="font-mono text-zinc-500 truncate max-w-[110px]">
+                      {item.catalogNumber}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selectedItem && (
+        <ItemDetailModal
+          item={selectedItem}
+          onClose={() => setSelectedItem(null)}
+          onUpdate={onUpdateItem}
+          onDelete={onDeleteItem}
+        />
+      )}
+    </div>
+  );
+}
