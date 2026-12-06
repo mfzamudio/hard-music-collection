@@ -146,7 +146,7 @@
     "geminiTitle": "Gemini AI Cover Scanner (BYOK)",
     "geminiDesc": "Identify vintage vinyl records without barcodes by photographing the cover or center label.",
     "geminiKey": "Gemini API Key",
-    "geminiKeyPlaceholder": "AIza...",
+    "geminiKeyPlaceholder": "AQ.Ab... or AIza...",
     "geminiModel": "Gemini Model ID",
     "geminiModelHint": "Editable so you can switch models anytime without redeploying.",
     "geminiSave": "Save Key",

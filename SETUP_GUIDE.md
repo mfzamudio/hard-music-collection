@@ -56,7 +56,7 @@ Google Drive sync stores a single `hard-music-collection.json` file in your pers
 1. Open [Google AI Studio](https://aistudio.google.com/) and create an API key (verify current free-tier rate limits and terms in Google AI Studio documentation).
 2. In the app, go to **Settings → Gemini AI Cover Scanner (BYOK)**.
 3. Paste your API key (saved strictly in your device's local browser storage — never uploaded to GitHub).
-4. Verify or edit the **Gemini Model ID** (default: `gemini-2.5-flash`; editable anytime if Google updates model IDs).
+4. Verify or edit the **Gemini Model ID** (default: `gemini-3.5-flash-lite`; editable anytime if Google updates model IDs).
 5. Tap **Test Connection** to confirm it works.
 
 ---

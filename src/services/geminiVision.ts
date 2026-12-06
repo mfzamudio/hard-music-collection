@@ -3,7 +3,7 @@ import type { MediaFormat } from '../types/collection';
 const GEMINI_KEY_STORAGE = 'hmc_gemini_api_key';
 const GEMINI_MODEL_STORAGE = 'hmc_gemini_model_id';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export interface GeminiCoverResult {
   artist: string;
@@ -36,9 +36,14 @@ export function setGeminiApiKey(key: string): void {
   }
 }
 
+export function normalizeGeminiModelId(modelId: string): string {
+  const cleaned = modelId.trim().replace(/^models\//i, '');
+  return cleaned || DEFAULT_GEMINI_MODEL;
+}
+
 export function getGeminiModelId(): string {
   try {
-    return localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL;
+    return normalizeGeminiModelId(localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL);
   } catch {
     return DEFAULT_GEMINI_MODEL;
   }
@@ -46,8 +51,7 @@ export function getGeminiModelId(): string {
 
 export function setGeminiModelId(modelId: string): void {
   try {
-    const trimmed = modelId.trim();
-    localStorage.setItem(GEMINI_MODEL_STORAGE, trimmed || DEFAULT_GEMINI_MODEL);
+    localStorage.setItem(GEMINI_MODEL_STORAGE, normalizeGeminiModelId(modelId));
   } catch {
     // Ignore storage error
   }
@@ -195,7 +199,8 @@ export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverRes
 }
 
 export async function testGeminiConnection(apiKey: string, modelId: string): Promise<void> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId.trim() || DEFAULT_GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const cleanModel = normalizeGeminiModelId(modelId);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

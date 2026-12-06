@@ -146,7 +146,7 @@
     "geminiTitle": "Escáner IA de Portadas (Gemini BYOK)",
     "geminiDesc": "Identifica vinilos viejos sin código de barras fotografiando la portada o etiqueta central.",
     "geminiKey": "Gemini API Key",
-    "geminiKeyPlaceholder": "AIza...",
+    "geminiKeyPlaceholder": "AQ.Ab... o AIza...",
     "geminiModel": "ID del Modelo Gemini",
     "geminiModelHint": "Editable para poder cambiar de modelo sin redesplegar la app.",
     "geminiSave": "Guardar Clave",
