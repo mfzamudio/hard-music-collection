@@ -3,8 +3,8 @@ import { Loader2, RotateCcw, ScanBarcode, Sparkles } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { findDuplicates } from '../services/duplicateDetector';
-import { lookupBarcodeMusicBrainz } from '../services/musicBrainz';
-import { fetchCoverArt } from '../services/coverArt';
+import { lookupBarcodeMetadata } from '../services/musicBrainz';
+import { fetchAlbumTracklist } from '../services/coverArt';
 import type { GeminiCoverResult } from '../services/geminiVision';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { CoverAIScanner } from '../components/scanner/CoverAIScanner';
@@ -66,17 +66,8 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
 
     setLookupLoading(true);
     try {
-      const meta = await lookupBarcodeMusicBrainz(barcode);
+      const meta = await lookupBarcodeMetadata(barcode);
       if (meta) {
-        let coverUrl = meta.coverImageUrl ?? '';
-        let genre = '';
-        if (!coverUrl && (meta.artist || meta.title)) {
-          const art = await fetchCoverArt(meta.artist, meta.title);
-          if (art) {
-            coverUrl = art.coverImageUrl;
-            genre = art.primaryGenre ?? '';
-          }
-        }
         const enriched = createEmptyFormValues({
           barcode,
           artist: meta.artist,
@@ -86,8 +77,9 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
           releaseYear: meta.releaseYear ? String(meta.releaseYear) : '',
           label: meta.label ?? '',
           catalogNumber: meta.catalogNumber ?? '',
-          genre,
-          coverImageUrl: coverUrl,
+          genre: meta.genre ?? '',
+          coverImageUrl: meta.coverImageUrl ?? '',
+          tracklist: meta.tracklist,
           source: 'barcode',
         });
         setScannedValues(enriched);
@@ -126,14 +118,15 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
 
     setLookupLoading(true);
     try {
-      const art = await fetchCoverArt(result.artist, result.title);
-      if (art) {
+      const details = await fetchAlbumTracklist(result.artist, result.title);
+      if (details) {
         setScannedValues((prev) =>
           prev
             ? {
                 ...prev,
-                coverImageUrl: prev.coverImageUrl || art.coverImageUrl,
-                genre: prev.genre || art.primaryGenre || '',
+                coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
+                genre: prev.genre || details.primaryGenre || '',
+                tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
               }
             : prev,
         );
@@ -141,8 +134,9 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
           prev
             ? {
                 ...prev,
-                coverImageUrl: prev.coverImageUrl || art.coverImageUrl,
-                genre: prev.genre || art.primaryGenre || '',
+                coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
+                genre: prev.genre || details.primaryGenre || '',
+                tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
               }
             : prev,
         );

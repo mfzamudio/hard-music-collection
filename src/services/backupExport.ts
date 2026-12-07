@@ -137,6 +137,16 @@ function hydrateImportedItem(raw: Record<string, unknown>): CollectionItem | nul
       barcode: raw.barcode ? normalizeBarcode(String(raw.barcode)) : undefined,
       genre: raw.genre ? String(raw.genre) : undefined,
       coverImageUrl: raw.coverImageUrl ? String(raw.coverImageUrl) : undefined,
+      tracklist: Array.isArray(raw.tracklist)
+        ? (raw.tracklist as Array<Record<string, unknown>>)
+            .filter((tr) => tr && typeof tr.title === 'string')
+            .map((tr, idx) => ({
+              trackNumber: typeof tr.trackNumber === 'number' ? tr.trackNumber : idx + 1,
+              discNumber: typeof tr.discNumber === 'number' ? tr.discNumber : 1,
+              title: String(tr.title),
+              durationMs: typeof tr.durationMs === 'number' ? tr.durationMs : undefined,
+            }))
+        : undefined,
       mediaCondition: raw.mediaCondition ? (String(raw.mediaCondition) as MediaCondition) : undefined,
       sleeveCondition: raw.sleeveCondition ? (String(raw.sleeveCondition) as MediaCondition) : undefined,
       purchasePrice: Number.isFinite(priceVal) ? priceVal : undefined,

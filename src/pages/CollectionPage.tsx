@@ -296,9 +296,11 @@ export function CollectionPage({
       {selectedItem && (
         <ItemDetailModal
           item={selectedItem}
+          isOnline={isOnline}
           onClose={() => setSelectedItem(null)}
           onUpdate={onUpdateItem}
           onDelete={onDeleteItem}
+          onTracklistCached={onCoversUpdated}
         />
       )}
     </div>

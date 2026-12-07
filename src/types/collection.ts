@@ -24,6 +24,13 @@ export const CD_SUBFORMATS = [
   'Other',
 ] as const;
 
+export interface TrackItem {
+  trackNumber: number;
+  title: string;
+  durationMs?: number;
+  discNumber?: number;
+}
+
 export interface CollectionItem {
   id: string;
   artist: string;
@@ -36,6 +43,7 @@ export interface CollectionItem {
   barcode?: string;
   genre?: string;
   coverImageUrl?: string;
+  tracklist?: TrackItem[];
   mediaCondition?: MediaCondition;
   sleeveCondition?: MediaCondition;
   purchasePrice?: number;

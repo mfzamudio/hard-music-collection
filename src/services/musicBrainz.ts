@@ -1,5 +1,6 @@
-import type { MediaFormat } from '../types/collection';
+import type { MediaFormat, TrackItem } from '../types/collection';
 import { normalizeBarcode } from './normalize';
+import { fetchAlbumTracklist, lookupBarcodeItunes } from './coverArt';
 
 export interface BarcodeMetadataResult {
   artist: string;
@@ -8,8 +9,11 @@ export interface BarcodeMetadataResult {
   releaseYear?: number;
   label?: string;
   catalogNumber?: string;
+  genre?: string;
   coverImageUrl?: string;
+  tracklist?: TrackItem[];
   mbid?: string;
+  provider?: 'itunes' | 'musicbrainz';
 }
 
 interface MbRelease {
@@ -38,8 +42,8 @@ function inferFormat(mediaList?: Array<{ format?: string }>): MediaFormat | unde
 }
 
 /**
- * Free, zero-API-key barcode lookup using MusicBrainz + Cover Art Archive.
- * Fails gracefully on offline state, timeout, rate limit, or browser CORS restrictions.
+ * Secondary free barcode lookup via MusicBrainz + Cover Art Archive.
+ * Note: MusicBrainz may occasionally return 503 for generic browser User-Agents.
  */
 export async function lookupBarcodeMusicBrainz(barcode: string): Promise<BarcodeMetadataResult | null> {
   const digits = normalizeBarcode(barcode);
@@ -79,7 +83,6 @@ export async function lookupBarcodeMusicBrainz(barcode: string): Promise<Barcode
 
     let coverImageUrl: string | undefined;
     if (release.id) {
-      // Check Cover Art Archive front thumbnail opportunistically
       try {
         const caaRes = await fetch(`https://coverartarchive.org/release/${release.id}`, {
           signal: controller.signal,
@@ -90,10 +93,13 @@ export async function lookupBarcodeMusicBrainz(barcode: string): Promise<Barcode
             images?: Array<{ front?: boolean; thumbnails?: { small?: string; '250'?: string }; image?: string }>;
           };
           const front = caaData.images?.find((img) => img.front) ?? caaData.images?.[0];
-          coverImageUrl = front?.thumbnails?.['250'] || front?.thumbnails?.small || front?.image;
+          coverImageUrl = (front?.thumbnails?.['250'] || front?.thumbnails?.small || front?.image)?.replace(
+            /^http:\/\//i,
+            'https://',
+          );
         }
       } catch {
-        // Cover art is optional; ignore missing artwork errors
+        // Cover art is optional
       }
     }
 
@@ -108,10 +114,46 @@ export async function lookupBarcodeMusicBrainz(barcode: string): Promise<Barcode
       catalogNumber,
       coverImageUrl,
       mbid: release.id,
+      provider: 'musicbrainz',
     };
   } catch {
     return null;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * Unified zero-cost barcode lookup:
+ * 1. iTunes Lookup API by UPC/EAN (fast, CORS: *, returns cover art + genre + full tracklist)
+ * 2. MusicBrainz fallback for physical/regional pressings (then enriches cover & tracklist via iTunes)
+ */
+export async function lookupBarcodeMetadata(barcode: string): Promise<BarcodeMetadataResult | null> {
+  const itunes = await lookupBarcodeItunes(barcode);
+  if (itunes) {
+    return {
+      artist: itunes.artist,
+      title: itunes.title,
+      releaseYear: itunes.releaseYear,
+      label: itunes.label,
+      genre: itunes.primaryGenre,
+      coverImageUrl: itunes.coverImageUrl,
+      tracklist: itunes.tracklist,
+      provider: 'itunes',
+    };
+  }
+
+  const mb = await lookupBarcodeMusicBrainz(barcode);
+  if (!mb) return null;
+
+  if (!mb.coverImageUrl || !mb.tracklist?.length) {
+    const extra = await fetchAlbumTracklist(mb.artist, mb.title);
+    if (extra) {
+      mb.coverImageUrl = mb.coverImageUrl || extra.coverImageUrl;
+      mb.genre = mb.genre || extra.primaryGenre;
+      mb.tracklist = extra.tracklist.length > 0 ? extra.tracklist : mb.tracklist;
+    }
+  }
+
+  return mb;
 }

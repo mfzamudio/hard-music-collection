@@ -9,9 +9,10 @@ import {
   type ItemSource,
   type MediaCondition,
   type MediaFormat,
+  type TrackItem,
 } from '../../types/collection';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
-import { fetchCoverArt } from '../../services/coverArt';
+import { fetchAlbumTracklist } from '../../services/coverArt';
 
 export interface ItemFormValues {
   artist: string;
@@ -24,6 +25,7 @@ export interface ItemFormValues {
   barcode: string;
   genre: string;
   coverImageUrl: string;
+  tracklist?: TrackItem[];
   mediaCondition: MediaCondition | '';
   sleeveCondition: MediaCondition | '';
   purchasePrice: string;
@@ -46,6 +48,7 @@ export function createEmptyFormValues(partial?: Partial<ItemFormValues>): ItemFo
     barcode: '',
     genre: '',
     coverImageUrl: '',
+    tracklist: undefined,
     mediaCondition: '',
     sleeveCondition: '',
     purchasePrice: '',
@@ -90,13 +93,14 @@ export function ItemForm({
     if (!values.artist.trim() && !values.title.trim()) return;
     setFetchingCover(true);
     try {
-      const res = await fetchCoverArt(values.artist, values.title);
+      const res = await fetchAlbumTracklist(values.artist, values.title);
       if (res) {
         setValues((prev) => {
           const next = {
             ...prev,
-            coverImageUrl: res.coverImageUrl,
+            coverImageUrl: res.coverImageUrl || prev.coverImageUrl,
             genre: prev.genre || res.primaryGenre || '',
+            tracklist: res.tracklist.length > 0 ? res.tracklist : prev.tracklist,
           };
           onChange?.(next);
           return next;
@@ -158,6 +162,7 @@ export function ItemForm({
         barcode: values.barcode.trim() || undefined,
         genre: values.genre.trim() || undefined,
         coverImageUrl: values.coverImageUrl.trim() || undefined,
+        tracklist: values.tracklist && values.tracklist.length > 0 ? values.tracklist : undefined,
         mediaCondition: values.mediaCondition || undefined,
         sleeveCondition: values.sleeveCondition || undefined,
         purchasePrice: parsedPrice !== undefined && Number.isFinite(parsedPrice) ? parsedPrice : undefined,

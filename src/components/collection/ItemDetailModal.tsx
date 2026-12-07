@@ -1,20 +1,47 @@
-import { useState } from 'react';
-import { Disc3, ExternalLink, Pencil, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Disc3,
+  ExternalLink,
+  ListMusic,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
-import type { CollectionItem, CollectionItemDraft } from '../../types/collection';
+import type { CollectionItem, CollectionItemDraft, TrackItem } from '../../types/collection';
+import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
+import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
 import { ItemForm, createEmptyFormValues } from './ItemForm';
 
 interface ItemDetailModalProps {
   item: CollectionItem;
+  isOnline: boolean;
   onClose: () => void;
   onUpdate: (id: string, draft: CollectionItemDraft) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onTracklistCached?: () => void;
 }
 
-export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetailModalProps) {
+export function ItemDetailModal({
+  item,
+  isOnline,
+  onClose,
+  onUpdate,
+  onDelete,
+  onTracklistCached,
+}: ItemDetailModalProps) {
   const { t } = useI18n();
   const [isEditing, setIsEditing] = useState(false);
+  const [tracks, setTracks] = useState<TrackItem[]>(item.tracklist ?? []);
+  const [coverUrl, setCoverUrl] = useState<string | undefined>(item.coverImageUrl);
+  const [loadingTracks, setLoadingTracks] = useState(false);
+  const [trackFetchAttempted, setTrackFetchAttempted] = useState(
+    Boolean(item.tracklist && item.tracklist.length > 0),
+  );
 
   const discogsUrl =
     item.discogsUrl ||
@@ -25,11 +52,54 @@ export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetai
       barcode: item.barcode,
     });
 
+  const loadTracklistFromWeb = async (force = false) => {
+    if (!isOnline || loadingTracks) return;
+    if (!force && tracks.length > 0) return;
+
+    setLoadingTracks(true);
+    try {
+      const result = await fetchAlbumTracklist(item.artist, item.title);
+      if (result && result.tracklist.length > 0) {
+        setTracks(result.tracklist);
+        const nextCover = coverUrl || result.coverImageUrl;
+        if (nextCover) setCoverUrl(nextCover);
+
+        // Cache tracklist (and missing cover/genre) locally in IndexedDB for instant offline access
+        const now = new Date().toISOString();
+        await bulkPutItems([
+          {
+            ...item,
+            tracklist: result.tracklist,
+            coverImageUrl: nextCover,
+            genre: item.genre || result.primaryGenre || undefined,
+            updatedAt: now,
+          },
+        ]);
+        markPendingSync(true);
+        onTracklistCached?.();
+      }
+    } finally {
+      setLoadingTracks(false);
+      setTrackFetchAttempted(true);
+    }
+  };
+
+  // Auto-fetch & cache tracklist when opening an existing record that lacks one
+  useEffect(() => {
+    if (isOnline && (!item.tracklist || item.tracklist.length === 0)) {
+      void loadTracklistFromWeb(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
+
   const handleDelete = async () => {
     if (!window.confirm(t('detail.confirmDelete'))) return;
     await onDelete(item.id);
     onClose();
   };
+
+  const uniqueDiscs = Array.from(new Set(tracks.map((tr) => tr.discNumber ?? 1))).sort((a, b) => a - b);
+  const isMultiDisc = uniqueDiscs.length > 1;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
@@ -79,7 +149,8 @@ export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetai
               catalogNumber: item.catalogNumber ?? '',
               barcode: item.barcode ?? '',
               genre: item.genre ?? '',
-              coverImageUrl: item.coverImageUrl ?? '',
+              coverImageUrl: coverUrl ?? '',
+              tracklist: tracks.length > 0 ? tracks : item.tracklist,
               mediaCondition: item.mediaCondition ?? '',
               sleeveCondition: item.sleeveCondition ?? '',
               purchasePrice: item.purchasePrice !== undefined ? String(item.purchasePrice) : '',
@@ -101,10 +172,10 @@ export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetai
           />
         ) : (
           <div className="space-y-4">
-            {item.coverImageUrl && (
+            {coverUrl && (
               <div className="flex justify-center">
                 <img
-                  src={item.coverImageUrl}
+                  src={coverUrl}
                   alt={`${item.artist} - ${item.title}`}
                   className="h-44 w-44 rounded-2xl border border-zinc-800 object-cover shadow-lg"
                 />
@@ -116,6 +187,12 @@ export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetai
                 <div>
                   <dt className="text-zinc-500">{t('form.releaseYear')}</dt>
                   <dd className="font-semibold text-zinc-200">{item.releaseYear}</dd>
+                </div>
+              )}
+              {item.genre && (
+                <div>
+                  <dt className="text-zinc-500">{t('form.genre')}</dt>
+                  <dd className="font-semibold text-zinc-200">{item.genre}</dd>
                 </div>
               )}
               {item.label && (
@@ -191,6 +268,81 @@ export function ItemDetailModal({ item, onClose, onUpdate, onDelete }: ItemDetai
                 <dd className="text-zinc-300">{new Date(item.createdAt).toLocaleDateString()}</dd>
               </div>
             </dl>
+
+            {/* Tracklist Section */}
+            <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ListMusic className="h-4 w-4 text-amber-400" />
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-200">
+                    {t('detail.tracklist')}
+                  </h3>
+                  {tracks.length > 0 && (
+                    <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400">
+                      {tracks.length} {t('detail.tracks')}
+                    </span>
+                  )}
+                </div>
+
+                {isOnline && (
+                  <button
+                    type="button"
+                    disabled={loadingTracks}
+                    onClick={() => void loadTracklistFromWeb(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${loadingTracks ? 'animate-spin' : ''}`} />
+                    {t('detail.loadTracks')}
+                  </button>
+                )}
+              </div>
+
+              {loadingTracks ? (
+                <div className="flex items-center gap-2 py-3 text-xs text-zinc-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                  <span>{t('detail.loadingTracks')}</span>
+                </div>
+              ) : tracks.length > 0 ? (
+                <div className="max-h-56 overflow-y-auto pr-1 space-y-2">
+                  {uniqueDiscs.map((disc) => {
+                    const discTracks = tracks.filter((tr) => (tr.discNumber ?? 1) === disc);
+                    return (
+                      <div key={disc} className="space-y-1">
+                        {isMultiDisc && (
+                          <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-amber-400/90">
+                            {t('detail.disc')} {disc}
+                          </p>
+                        )}
+                        <ol className="divide-y divide-zinc-800/70">
+                          {discTracks.map((tr) => (
+                            <li
+                              key={`${disc}-${tr.trackNumber}-${tr.title}`}
+                              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                            >
+                              <div className="flex items-baseline gap-2.5 min-w-0">
+                                <span className="w-5 shrink-0 text-right font-mono text-[11px] text-zinc-500">
+                                  {tr.trackNumber.toString().padStart(2, '0')}
+                                </span>
+                                <span className="truncate text-zinc-200">{tr.title}</span>
+                              </div>
+                              {tr.durationMs && (
+                                <span className="shrink-0 font-mono text-[11px] text-zinc-500">
+                                  {formatTrackDuration(tr.durationMs)}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="py-1 text-xs text-zinc-500">
+                  {trackFetchAttempted || !isOnline ? t('detail.noTracklist') : t('detail.loadingTracks')}
+                </p>
+              )}
+            </section>
 
             {item.notes && (
               <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-3.5 text-xs">
