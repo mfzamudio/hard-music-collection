@@ -107,6 +107,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
                   ...prev,
                   coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
                   genre: prev.genre || details.primaryGenre || '',
+                  label: prev.label || details.label || '',
                   tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
                 }
               : prev,
@@ -117,6 +118,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
                   ...prev,
                   coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
                   genre: prev.genre || details.primaryGenre || '',
+                  label: prev.label || details.label || '',
                   tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
                 }
               : prev,

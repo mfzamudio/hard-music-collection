@@ -46,7 +46,7 @@ export function CoverPickerModal({
   );
   const [candidates, setCandidates] = useState<CoverCandidate[]>([]);
   const [searching, setSearching] = useState(false);
-  const [selectingId, setSelectingId] = useState<number | null>(null);
+  const [selectingId, setSelectingId] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState(
     currentCoverUrl && currentCoverUrl.startsWith('http') ? currentCoverUrl : '',
   );
@@ -73,9 +73,21 @@ export function CoverPickerModal({
   }, []);
 
   const handlePickCandidate = async (cand: CoverCandidate) => {
-    setSelectingId(cand.collectionId);
+    setSelectingId(cand.id);
     try {
-      const details = await fetchTracklistByCollectionId(cand.collectionId);
+      if (cand.source === 'wikipedia') {
+        await onSelect({
+          coverImageUrl: cand.coverImageUrl,
+          tracklist: cand.tracklist && cand.tracklist.length > 0 ? cand.tracklist : undefined,
+          primaryGenre: cand.primaryGenre,
+        });
+        onClose();
+        return;
+      }
+
+      const details = cand.collectionId
+        ? await fetchTracklistByCollectionId(cand.collectionId)
+        : null;
       await onSelect({
         coverImageUrl: details?.coverImageUrl || cand.coverImageUrl,
         tracklist: details?.tracklist && details.tracklist.length > 0 ? details.tracklist : undefined,
@@ -203,10 +215,10 @@ export function CoverPickerModal({
                 <p className="text-[11px] text-zinc-400">{t('coverPicker.selectHint')}</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[50dvh] overflow-y-auto pr-1">
                   {candidates.map((cand) => {
-                    const busy = selectingId === cand.collectionId;
+                    const busy = selectingId === cand.id;
                     return (
                       <button
-                        key={cand.collectionId}
+                        key={cand.id}
                         type="button"
                         disabled={selectingId !== null}
                         onClick={() => void handlePickCandidate(cand)}
@@ -219,6 +231,15 @@ export function CoverPickerModal({
                             loading="lazy"
                             className="h-full w-full object-cover"
                           />
+                          <span
+                            className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                              cand.source === 'wikipedia'
+                                ? 'bg-emerald-500/85 text-zinc-950'
+                                : 'bg-zinc-950/75 text-zinc-200'
+                            }`}
+                          >
+                            {cand.source === 'wikipedia' ? 'Wikipedia' : 'iTunes'}
+                          </span>
                           {busy && (
                             <div className="absolute inset-0 flex items-center justify-center bg-black/60">
                               <Loader2 className="h-6 w-6 animate-spin text-amber-400" />

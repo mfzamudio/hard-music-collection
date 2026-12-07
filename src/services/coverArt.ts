@@ -1,21 +1,25 @@
 import type { CollectionItem, TrackItem } from '../types/collection';
 import { bulkPutItems, markPendingSync } from '../db/repository';
 import { getEquivalentBarcodes, normalizeText, tokenSimilarity } from './normalize';
+import { fetchAlbumFromWikipedia } from './wikipedia';
 
 export interface CoverArtResult {
   coverImageUrl: string;
   primaryGenre?: string;
   collectionId?: number;
-  source: 'itunes' | 'coverartarchive';
+  source: 'wikipedia' | 'itunes' | 'coverartarchive';
 }
 
 export interface CoverCandidate {
-  collectionId: number;
+  id: string;
+  collectionId?: number;
   artist: string;
   title: string;
   releaseYear?: number;
   primaryGenre?: string;
   coverImageUrl: string;
+  tracklist?: TrackItem[];
+  source: 'wikipedia' | 'itunes';
 }
 
 export interface AlbumDetailsResult {
@@ -224,8 +228,8 @@ export function pickBestItunesResult(
 }
 
 /**
- * Searches iTunes for visual cover art candidates so the user can manually pick
- * the exact album cover and tracklist.
+ * Searches Wikipedia (first) AND iTunes in parallel for visual cover art candidates
+ * so the user can pick the exact original LP cover and tracklist.
  */
 export async function searchCoverCandidates(
   query: string,
@@ -235,36 +239,60 @@ export async function searchCoverCandidates(
   const clean = query.trim();
   if (!clean) return [];
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7000);
-  try {
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=album&limit=${limit}`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return [];
-    const data = (await res.json()) as ItunesSearchResponse;
-    const seen = new Set<number>();
-    const candidates: CoverCandidate[] = [];
+  const wikiPromise = fetchAlbumFromWikipedia('', clean).catch(() => null);
 
-    for (const item of data.results ?? []) {
-      const art = item.artworkUrl100 || item.artworkUrl60;
-      if (!art || !item.collectionId || seen.has(item.collectionId)) continue;
-      seen.add(item.collectionId);
-      const yearMatch = item.releaseDate?.match(/^(\d{4})/);
-      candidates.push({
-        collectionId: item.collectionId,
-        artist: item.artistName?.trim() || '',
-        title: item.collectionName?.trim() || '',
-        releaseYear: yearMatch ? Number.parseInt(yearMatch[1], 10) : undefined,
-        primaryGenre: item.primaryGenreName?.trim() || undefined,
-        coverImageUrl: upgradeItunesArtworkUrl(art),
-      });
+  const itunesPromise = (async (): Promise<CoverCandidate[]> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    try {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=album&limit=${limit}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return [];
+      const data = (await res.json()) as ItunesSearchResponse;
+      const seen = new Set<number>();
+      const list: CoverCandidate[] = [];
+
+      for (const item of data.results ?? []) {
+        const art = item.artworkUrl100 || item.artworkUrl60;
+        if (!art || !item.collectionId || seen.has(item.collectionId)) continue;
+        seen.add(item.collectionId);
+        const yearMatch = item.releaseDate?.match(/^(\d{4})/);
+        list.push({
+          id: `itunes-${item.collectionId}`,
+          collectionId: item.collectionId,
+          artist: item.artistName?.trim() || '',
+          title: item.collectionName?.trim() || '',
+          releaseYear: yearMatch ? Number.parseInt(yearMatch[1], 10) : undefined,
+          primaryGenre: item.primaryGenreName?.trim() || undefined,
+          coverImageUrl: upgradeItunesArtworkUrl(art),
+          source: 'itunes',
+        });
+      }
+      return list;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timeout);
     }
-    return candidates;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeout);
+  })();
+
+  const [wiki, itunesList] = await Promise.all([wikiPromise, itunesPromise]);
+  const combined: CoverCandidate[] = [];
+
+  if (wiki?.coverImageUrl) {
+    combined.push({
+      id: `wiki-${wiki.lang}-${wiki.pageTitle}`,
+      artist: `Wikipedia (${wiki.lang.toUpperCase()})`,
+      title: wiki.pageTitle,
+      primaryGenre: wiki.primaryGenre,
+      coverImageUrl: wiki.coverImageUrl,
+      tracklist: wiki.tracklist.length > 0 ? wiki.tracklist : undefined,
+      source: 'wikipedia',
+    });
   }
+
+  combined.push(...itunesList);
+  return combined;
 }
 
 /**
@@ -448,33 +476,57 @@ export async function fetchCoverArt(
 }
 
 /**
- * Fetches official album cover art, primary genre, AND complete tracklist for an artist + album title.
+ * Fetches official album cover art, primary genre, label, AND complete tracklist:
+ * 1. Primary: Wikipedia (EN -> ES) for authentic original LP covers & Side A/B tracklists.
+ * 2. Fallback / Gap-fill: iTunes Search & Lookup API (+ MusicBrainz/Cover Art Archive).
  */
 export async function fetchAlbumTracklist(
   artist: string,
   title: string,
   releaseYear?: number,
-): Promise<{ tracklist: TrackItem[]; coverImageUrl?: string; primaryGenre?: string } | null> {
+): Promise<{
+  tracklist: TrackItem[];
+  coverImageUrl?: string;
+  primaryGenre?: string;
+  label?: string;
+  source?: 'wikipedia' | 'itunes' | 'coverartarchive';
+} | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return null;
   }
 
-  const cover = await fetchCoverArt(artist, title, releaseYear);
-  if (!cover) return null;
-
-  if (!cover.collectionId) {
+  // 1. Primary: Wikipedia (EN -> ES)
+  const wiki = await fetchAlbumFromWikipedia(artist, title);
+  if (wiki && wiki.coverImageUrl && wiki.tracklist.length > 0) {
     return {
-      tracklist: [],
-      coverImageUrl: cover.coverImageUrl,
-      primaryGenre: cover.primaryGenre,
+      tracklist: wiki.tracklist,
+      coverImageUrl: wiki.coverImageUrl,
+      primaryGenre: wiki.primaryGenre,
+      label: wiki.label,
+      source: 'wikipedia',
     };
   }
 
-  const details = await fetchTracklistByCollectionId(cover.collectionId);
+  // 2. Fallback / Gap-fill: iTunes (+ MusicBrainz/CAA)
+  const cover = await fetchCoverArt(artist, title, releaseYear);
+  const itunesDetails = cover?.collectionId
+    ? await fetchTracklistByCollectionId(cover.collectionId)
+    : null;
+
+  const finalCover = wiki?.coverImageUrl || itunesDetails?.coverImageUrl || cover?.coverImageUrl;
+  const finalTracks =
+    wiki && wiki.tracklist.length > 0 ? wiki.tracklist : itunesDetails?.tracklist ?? [];
+  const finalGenre = wiki?.primaryGenre || itunesDetails?.primaryGenre || cover?.primaryGenre;
+  const finalLabel = wiki?.label;
+
+  if (!finalCover && finalTracks.length === 0) return null;
+
   return {
-    tracklist: details?.tracklist ?? [],
-    coverImageUrl: details?.coverImageUrl || cover.coverImageUrl,
-    primaryGenre: details?.primaryGenre || cover.primaryGenre,
+    tracklist: finalTracks,
+    coverImageUrl: finalCover,
+    primaryGenre: finalGenre,
+    label: finalLabel,
+    source: wiki?.coverImageUrl ? 'wikipedia' : cover?.source ?? 'itunes',
   };
 }
 
@@ -501,7 +553,8 @@ export async function backfillMissingCovers(
   const updated: CollectionItem[] = [];
   let completed = 0;
 
-  for (const item of missing) {
+  for (let i = 0; i < missing.length; i++) {
+    const item = missing[i];
     const result = await fetchAlbumTracklist(item.artist, item.title, item.releaseYear);
     completed++;
 
@@ -511,6 +564,7 @@ export async function backfillMissingCovers(
         ...item,
         coverImageUrl: result.coverImageUrl,
         genre: item.genre || result.primaryGenre || undefined,
+        label: item.label || result.label || undefined,
         tracklist:
           item.tracklist && item.tracklist.length > 0
             ? item.tracklist
@@ -526,6 +580,11 @@ export async function backfillMissingCovers(
       total: missing.length,
       foundCount: updated.length,
     });
+
+    // Polite short delay between batch lookups to respect Wikipedia API rate limits
+    if (i < missing.length - 1) {
+      await new Promise((r) => setTimeout(r, 350));
+    }
   }
 
   if (updated.length > 0) {
