@@ -29,6 +29,7 @@ export interface TrackItem {
   title: string;
   durationMs?: number;
   discNumber?: number;
+  sideLabel?: string;
 }
 
 export interface CollectionItem {

@@ -20,7 +20,7 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 **Hard Music Collection** solves these real-world constraints without paying for servers or managed databases:
 - **Zero-latency offline duplicate checks** backed by `IndexedDB` (Dexie.js).
 - **Dual camera capture:** hardware-accelerated barcode scanning (`BarcodeDetector` + `@zxing/browser` fallback) for CDs & modern vinyls, plus **Gemini AI cover/label recognition (BYOK, `gemini-3.5-flash-lite` default)** for vintage records without barcodes.
-- **Official cover art & full tracklists (Wikipedia-first + iTunes fallback):** automatically queries **Wikipedia (`en` → `es`, `origin=*`)** first for authentic original LP covers and Side A / Side B tracklists, gap-fills with **iTunes Search & Lookup API** (and MusicBrainz fallback), offers a visual **Cover Picker** (Wikipedia + iTunes + direct URL + compressed physical photo) and **AI back-cover/label tracklist photo scanning**, and caches everything offline.
+- **Official cover art, Vinyl side tracklists & on-demand lyrics:** automatically queries **Wikipedia (`en` → `es`, `origin=*`)** first for authentic original LP covers and **Side A / Side B** (or multi-LP **Side 1–4**) tracklists, gap-fills with **iTunes Search & Lookup API** (and MusicBrainz fallback), offers a visual **Cover Picker** (Wikipedia + iTunes + direct URL + compressed physical photo) and **AI back-cover/label tracklist photo scanning**, and loads **song lyrics on tap** via **LRCLIB** + **lyrics.ovh** ($0, no API key).
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
 - **Built-in Analytics & Global Data Enrichment:** visualizes local collection KPIs (formats, genres, top artists, decades, Goldmine conditions, thrift stores, estimated gain) alongside **MusicBrainz global metadata** (artist countries & community genre tags), and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
 - **Instant Discogs treasure check:** 1-tap external Discogs search pre-filled with the scanned barcode, artist, album, and catalog number.
@@ -78,9 +78,9 @@ flowchart TD
 | **Local Persistence** | `IndexedDB` via `Dexie.js` & `dexie-react-hooks` |
 | **Barcode Scanning** | Native `BarcodeDetector` API + `@zxing/browser` fallback |
 | **AI Cover Recognition** | Gemini Vision REST API (`gemini-3.5-flash-lite` default, configurable model ID, supports `AQ.` & `AIza` keys) |
-| **Album Metadata & Tracklists** | iTunes Search & Lookup API (primary, `CORS: *`) + MusicBrainz & Cover Art Archive (fallback & global artist enrichment) |
+| **Album Metadata, Tracklists & Lyrics** | Wikipedia API (`en` → `es`, primary for LP covers & Side A/B / Side 1–4 tracklists) + iTunes Search & Lookup API (UPC barcode & gap-fill) + LRCLIB & lyrics.ovh (on-demand song lyrics, `CORS: *`) + MusicBrainz |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`6` suites / `21` tests), `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`8` suites / `31` tests), `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 

@@ -38,12 +38,14 @@ describe('parseWikipediaAlbumHtml', () => {
     expect(parsed?.tracklist).toHaveLength(3);
     expect(parsed?.tracklist[0]).toMatchObject({
       discNumber: 1,
+      sideLabel: 'Side one',
       trackNumber: 1,
       title: 'Dance (Pt. 1)',
       durationMs: 262000,
     });
     expect(parsed?.tracklist[2]).toMatchObject({
       discNumber: 2,
+      sideLabel: 'Side two',
       trackNumber: 1,
       title: 'Emotional Rescue',
       durationMs: 339000,

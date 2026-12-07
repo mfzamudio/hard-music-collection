@@ -143,6 +143,7 @@ function hydrateImportedItem(raw: Record<string, unknown>): CollectionItem | nul
             .map((tr, idx) => ({
               trackNumber: typeof tr.trackNumber === 'number' ? tr.trackNumber : idx + 1,
               discNumber: typeof tr.discNumber === 'number' ? tr.discNumber : 1,
+              sideLabel: typeof tr.sideLabel === 'string' && tr.sideLabel.trim() ? tr.sideLabel.trim() : undefined,
               title: String(tr.title),
               durationMs: typeof tr.durationMs === 'number' ? tr.durationMs : undefined,
             }))

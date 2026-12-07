@@ -152,8 +152,18 @@
     "appendSideAi": "+ Lado B (IA)",
     "scanningTracksAi": "Leyendo canciones de la foto con Gemini IA...",
     "scanTracksNoKey": "Configura tu API key de Gemini en Ajustes para escanear canciones por foto.",
+    "tapForLyrics": "Toca cualquier canción para ver la letra",
     "changeCover": "Cambiar Carátula",
     "close": "Cerrar"
+  },
+  "lyrics": {
+    "title": "Letra",
+    "loading": "Cargando letra...",
+    "instrumental": "Esta pista es instrumental.",
+    "notFound": "No se encontró la letra en bases gratuitas para esta canción.",
+    "offline": "Conéctate a internet para consultar la letra.",
+    "searchOnline": "Buscar Letra en Internet",
+    "source": "Fuente"
   },
   "coverPicker": {
     "title": "Elegir Carátula del Álbum",

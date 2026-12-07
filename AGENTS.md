@@ -26,7 +26,7 @@ This file preserves verified architectural decisions, live production details, a
 | **Duplicate Engine** | `src/services/normalize.ts`, `src/services/duplicateDetector.ts` | 3 priority tiers: (1) Exact barcode with UPC-A 12-digit ↔ EAN-13 leading-`0` equivalence, (2) Exact alphanumeric catalog #, (3) Normalized artist+title (diacritics/punctuation/leading `"the"` stripped + Jaccard ≥ 0.75). Always ignores records with `deletedAt`. |
 | **Camera Scanners** | `src/components/scanner/BarcodeScanner.tsx`, `CoverAIScanner.tsx`, `src/pages/ScanPage.tsx` | Barcode uses native `BarcodeDetector` first, `@zxing/browser` fallback, rear camera, optional torch & haptics. AI cover scanner supports **single or multi-record photos** (client-side 1280px JPEG → Gemini REST API returning `{ items: [...] }`) with a 1-by-1 review/import queue and live duplicate flags. |
 | **Gemini Vision (BYOK)** | `src/services/geminiVision.ts` | API key stored strictly in device `localStorage` (`hmc_gemini_api_key`), never committed or synced. Default model: **`gemini-3.5-flash-lite`**. Model ID MUST remain editable in Settings and sanitized via `normalizeGeminiModelId` (strips `models/` prefix). |
-| **Album Metadata, Covers & Tracklists** | `src/services/wikipedia.ts`, `src/services/coverArt.ts`, `src/services/musicBrainz.ts`, `ItemDetailModal.tsx`, `CoverPickerModal.tsx` | Primary for AI cover scans & tracklist lookups: **Wikipedia API (`en` → `es`, `origin=*`, `CORS: *`)** parsing `.infobox-image img` + `<table class="tracklist">` / `<ol>` (authentic original LP covers + Side A/B tracks). Primary for UPC barcodes & fallback/gap-fill: **iTunes Search & Lookup API**. Visual **CoverPickerModal** shows Wikipedia & iTunes candidates side by side, plus direct URL and compressed `300x300` physical photo. |
+| **Album Metadata, Covers, Tracklists & Lyrics** | `src/services/wikipedia.ts`, `src/services/coverArt.ts`, `src/services/musicBrainz.ts`, `src/services/lyrics.ts`, `ItemDetailModal.tsx`, `CoverPickerModal.tsx`, `LyricsModal.tsx` | Primary for AI cover scans & tracklist lookups: **Wikipedia API (`en` → `es`, `origin=*`, `CORS: *`)** parsing `.infobox-image img` + `<table class="tracklist">` / `<ol>` (authentic original LP covers + `sideLabel` Side A/B & Side 1–4 tracks). Primary for UPC barcodes & fallback/gap-fill: **iTunes Search & Lookup API**. On-demand song lyrics on track tap via **LRCLIB** (`CORS: *`) + **lyrics.ovh** fallback. |
 | **Google Drive Sync** | `src/services/googleDriveSync.ts` | Client-side Google Identity Services (GIS) OAuth 2.0 + Drive API v3 using restricted scope `https://www.googleapis.com/auth/drive.file` on `hard-music-collection.json`. Deterministic Last-Write-Wins merge (`mergeCollections`) by `id` + `updatedAt` + `deletedAt`. |
 | **Analytics & Global Data** | `src/services/analyticsEngine.ts`, `src/services/globalEnrichment.ts`, `src/pages/StatsPage.tsx` | Transparent KPIs with explicit sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`), MusicBrainz artist enrichment (`1.1s` throttle, deduplicated by unique artist), and 30-column Analytics CSV (UTF-8 BOM) + NDJSON exports. |
 | **Manual Backup** | `src/services/backupExport.ts` | Lossless JSON (`DriveSyncEnvelope`) and RFC-4180 CSV (UTF-8 BOM) export/import with `merge` and `replace` modes. Always preserve `tracklist` and global enrichment fields on import. |
@@ -63,14 +63,16 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 6 test files / 21 tests)
+npm run test    # Vitest suite (currently 8 test files / 31 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
 **Current Test Coverage:**
 - `tests/normalize.test.ts` — Text, diacritics, catalog #, UPC-A↔EAN-13 equivalence, Jaccard similarity.
 - `tests/duplicateDetector.test.ts` — 3-tier matching, cross-format warning, tombstone exclusion.
-- `tests/coverArt.test.ts` — iTunes album scoring, compilation matching, `collectionId` track filtering, duration formatting, OAuth Client ID sanitization.
+- `tests/coverArt.test.ts` — iTunes album scoring, karaoke/tribute penalties, `collectionId` track filtering, multi-record & tracklist AI JSON parsers, OAuth Client ID sanitization.
+- `tests/wikipedia.test.ts` — Wikipedia `.infobox-image` cover extraction, `<table class="tracklist">` Side one/two parsing, Spanish `<ol>` fallback, non-album rejection.
+- `tests/lyrics.test.ts` — Remaster title cleanup for lyrics lookup, Vinyl `Side A`/`Side B` vs. multi-LP `Side 1`–`Side 4` vs. CD `Disc 1`/`Disc 2` formatting (EN/ES).
 - `tests/driveMerge.test.ts` — LWW conflict resolution, disjoint merge, soft-delete tombstone propagation.
 - `tests/backupExport.test.ts` — Lossless JSON and UTF-8 BOM CSV round-trips.
 - `tests/analyticsEngine.test.ts` — Sample-sized KPIs/ROI, local vs. global genre aggregation, country stats, 30-column Analytics CSV/NDJSON exports.
@@ -79,5 +81,5 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 
 ## 5. Current Status & Next Priorities
 
-- **v1.6 Live & Verified on Android:** Barcode scanning (iTunes UPC + MusicBrainz fallback), single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, **Wikipedia-first (`en` → `es`)** authentic album cover & Side A/B tracklist extraction (with iTunes gap-fill), **CoverPickerModal** (Wikipedia + iTunes visual grid, image URL, compressed custom photo), **AI photo tracklist extraction** (back cover / Side A & Side B labels), Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
+- **v1.7 Live & Verified on Android:** Barcode scanning (iTunes UPC + MusicBrainz fallback), single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, **Wikipedia-first (`en` → `es`)** authentic album cover & Vinyl **Side A / Side B** (or multi-LP **Side 1–4**) tracklist extraction (with iTunes gap-fill), **CoverPickerModal** (Wikipedia + iTunes visual grid, image URL, compressed custom photo), **AI photo tracklist extraction** (back cover / Side A & Side B labels), **on-demand song lyrics viewer** (LRCLIB + lyrics.ovh), Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
 - **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) (start with v1.x cover candidate picker / offline artwork caching, or v2.0 Discogs API pricing).

@@ -49,11 +49,22 @@ function cleanTrackTitle(raw: string): string {
 
 function inferDiscNumberFromCaption(caption: string, fallbackIndex: number): number {
   const lower = caption.toLowerCase();
-  if (/side\s*(one|1|a)\b|lado\s*(1|a)\b|cara\s*(1|a)\b|disc\s*1\b/.test(lower)) return 1;
-  if (/side\s*(two|2|b)\b|lado\s*(2|b)\b|cara\s*(2|b)\b|disc\s*2\b/.test(lower)) return 2;
-  if (/side\s*(three|3|c)\b|lado\s*(3|c)\b|disc\s*3\b/.test(lower)) return 3;
-  if (/side\s*(four|4|d)\b|lado\s*(4|d)\b|disc\s*4\b/.test(lower)) return 4;
+  if (/side\s*(one|1|a)\b|lado\s*(uno|1|a)\b|cara\s*(1|a)\b|disc\s*1\b/.test(lower)) return 1;
+  if (/side\s*(two|2|b)\b|lado\s*(dos|2|b)\b|cara\s*(2|b)\b|disc\s*2\b/.test(lower)) return 2;
+  if (/side\s*(three|3|c)\b|lado\s*(tres|3|c)\b|cara\s*(3|c)\b|disc\s*3\b/.test(lower)) return 3;
+  if (/side\s*(four|4|d)\b|lado\s*(cuatro|4|d)\b|cara\s*(4|d)\b|disc\s*4\b/.test(lower)) return 4;
+  if (/side\s*(five|5|e)\b|lado\s*(5|e)\b|disc\s*5\b/.test(lower)) return 5;
+  if (/side\s*(six|6|f)\b|lado\s*(6|f)\b|disc\s*6\b/.test(lower)) return 6;
   return fallbackIndex;
+}
+
+function extractExplicitSideLabel(caption: string): string | undefined {
+  const clean = caption.replace(/\[\d+\]/g, '').trim();
+  if (!clean) return undefined;
+  if (/^(?:side|lado|cara)\s+(?:one|two|three|four|five|six|uno|dos|tres|cuatro|[a-h]|\d+)/i.test(clean)) {
+    return clean;
+  }
+  return undefined;
 }
 
 /**
@@ -130,6 +141,7 @@ export function parseWikipediaAlbumHtml(
       }
       tableIdx++;
       const discNumber = inferDiscNumberFromCaption(captionText, tableIdx);
+      const sideLabel = extractExplicitSideLabel(captionText);
       let trackCounter = 0;
 
       for (const row of Array.from(table.querySelectorAll('tbody tr, tr'))) {
@@ -156,6 +168,7 @@ export function parseWikipediaAlbumHtml(
         trackCounter++;
         tracklist.push({
           discNumber,
+          sideLabel,
           trackNumber: Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : trackCounter,
           title: rawTitle,
           durationMs,
@@ -175,12 +188,21 @@ export function parseWikipediaAlbumHtml(
         ? tlHeading.parentElement.nextElementSibling
         : tlHeading.nextElementSibling;
       let sideCount = 0;
+      let pendingSideLabel: string | undefined;
       let steps = 0;
-      while (node && steps < 12) {
+      while (node && steps < 14) {
         steps++;
         if (/^H2$/i.test(node.tagName) || node.querySelector('h2')) break;
+        const headingText = node.textContent?.trim() || '';
+        const maybeLabel = extractExplicitSideLabel(headingText);
+        if (maybeLabel && node.tagName !== 'OL') {
+          pendingSideLabel = maybeLabel;
+        }
         if (node.tagName === 'OL') {
           sideCount++;
+          const discNum = pendingSideLabel
+            ? inferDiscNumberFromCaption(pendingSideLabel, sideCount)
+            : sideCount;
           let idx = 0;
           for (const li of Array.from(node.querySelectorAll(':scope > li'))) {
             const raw = (li.textContent || '').replace(/\[\d+\]/g, '').trim();
@@ -192,12 +214,14 @@ export function parseWikipediaAlbumHtml(
             if (!cleaned) continue;
             idx++;
             tracklist.push({
-              discNumber: sideCount,
+              discNumber: discNum,
+              sideLabel: pendingSideLabel,
               trackNumber: idx,
               title: cleaned,
               durationMs: parseDurationToMs(durStr),
             });
           }
+          pendingSideLabel = undefined;
         }
         node = node.nextElementSibling;
       }

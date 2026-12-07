@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 1.3 (Production v1 — Added iTunes UPC/Cover/Tracklist Engine & Verified Live APIs)
+- **Document Version:** 1.4 (Production v1.7 — Wikipedia-First Covers/Tracklists, Vinyl Side Grouping, AI Multi-Scan & On-Demand Lyrics)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)
@@ -148,9 +148,11 @@ Duplicate alerts **must display**:
 ### FR-5: Free Metadata Lookup, Official Cover Art, Tracklists & Discogs Price Check (v1)
 - **External Discogs Quick-Link (Zero-API):** Every scan result, manual check, and collection item detail view includes a **"Search on Discogs"** button opening `https://www.discogs.com/search/?q=<query>&type=release` in a new tab/window.
   - Query priority: `artist + title (+ catalogNumber)` or `barcode`.
-- **Primary Barcode, Cover Art & Tracklist Engine (Zero-Key, `CORS: *`):**
-  - Uses **iTunes Search & Lookup API** (`itunes.apple.com/lookup?upc=<digits>&entity=song` and `itunes.apple.com/search?entity=album`) to resolve UPC/EAN barcode metadata, official `400x400` HTTPS album cover art, primary genre, and complete album tracklists (filtering tracks strictly by primary `collectionId` to handle multi-edition UPCs).
-  - Automatically runs after both **Barcode Scans** and **AI Cover Scans**, supports 1-tap **Fetch Missing Covers** backfill on the Collection tab, and auto-caches tracklists when viewing item details.
+- **Primary Album Covers, Vinyl Side Tracklists & On-Demand Lyrics (Zero-Key, `CORS: *`):**
+  - **Wikipedia (`en` → `es`, `origin=*`)** serves as primary source for authentic original LP covers and structured tracklists (preserving **Side A / Side B** for single LPs and **Side 1–4** for multi-LP / Box Sets, plus `Disc 1 / Disc 2` for multi-CDs).
+  - **iTunes Search & Lookup API** serves as primary source for UPC/EAN barcode lookups (`lookup?upc=...&entity=song`, filtering strictly by primary `collectionId`) and automatic cover/tracklist gap-fill.
+  - Visual **Cover Picker** lets users pick from Wikipedia & iTunes candidates, paste a direct URL, or capture a compressed `300x300` physical photo; **AI Tracklist Photo Scanner** extracts tracks from back covers or Side A/B vinyl labels.
+  - Tapping any song in an item's tracklist opens the **Lyrics Modal**, fetching lyrics on-demand from **LRCLIB** (exact + fuzzy search, handles instrumental tracks) with **lyrics.ovh** fallback and a 1-tap web search link.
 - **Secondary Fallback & Global Artist Enrichment:** **MusicBrainz API** + **Cover Art Archive** act as secondary fallback for physical/regional pressings and power the **Stats** tab's global artist enrichment (`artistCountry`, `artistType`, `globalTags`). *(Verified during implementation: MusicBrainz frequently returns `503` under generic browser `User-Agent` headers, so iTunes serves as the primary browser-native lookup).*
 
 ### FR-6: Inventory Management
@@ -199,6 +201,7 @@ export interface TrackItem {
   title: string;
   durationMs?: number;
   discNumber?: number;
+  sideLabel?: string;              // e.g., 'Side A', 'Side B', 'Side 1'..'Side 4'
 }
 
 export interface CollectionItem {

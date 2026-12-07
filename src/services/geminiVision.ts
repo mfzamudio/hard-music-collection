@@ -291,17 +291,30 @@ export function parseGeminiTracklistPayload(rawText: string): TrackItem[] {
     const title = typeof obj.title === 'string' ? obj.title.trim() : '';
     if (!title) continue;
 
+    const rawSideStr =
+      typeof obj.sideLabel === 'string' && obj.sideLabel.trim()
+        ? obj.sideLabel.trim()
+        : typeof obj.side === 'string' && obj.side.trim()
+          ? /^(?:side|lado|cara)\b/i.test(obj.side.trim())
+            ? obj.side.trim()
+            : `Side ${obj.side.trim()}`
+          : undefined;
+
     const rawDisc =
       typeof obj.discNumber === 'number' && obj.discNumber >= 1
         ? Math.floor(obj.discNumber)
-        : typeof obj.side === 'string'
-          ? obj.side.trim().toUpperCase().startsWith('B') || obj.side.trim() === '2'
+        : rawSideStr
+          ? /\b(b|2|two|dos)\b/i.test(rawSideStr)
             ? 2
-            : obj.side.trim().toUpperCase().startsWith('C') || obj.side.trim() === '3'
+            : /\b(c|3|three|tres)\b/i.test(rawSideStr)
               ? 3
-              : obj.side.trim().toUpperCase().startsWith('D') || obj.side.trim() === '4'
+              : /\b(d|4|four|cuatro)\b/i.test(rawSideStr)
                 ? 4
-                : 1
+                : /\b(e|5)\b/i.test(rawSideStr)
+                  ? 5
+                  : /\b(f|6)\b/i.test(rawSideStr)
+                    ? 6
+                    : 1
           : 1;
 
     const rawTrackNum =
@@ -311,6 +324,7 @@ export function parseGeminiTracklistPayload(rawText: string): TrackItem[] {
 
     tracks.push({
       discNumber: rawDisc,
+      sideLabel: rawSideStr,
       trackNumber: rawTrackNum,
       title,
       durationMs: parseDurationToMs(obj.durationMs ?? obj.duration),
@@ -347,12 +361,13 @@ export async function analyzeTracklistWithGemini(
     'You are extracting the complete song tracklist from a photo of a Vinyl record or CD (back cover, inner sleeve, booklet, or vinyl center label).',
     albumHint,
     'Read EVERY visible track title in exact order.',
-    'If tracks are grouped by Side A / Side B (Lado A / Lado B) or Disc 1 / Disc 2, set discNumber to 1 for Side A / Disc 1, 2 for Side B / Disc 2, 3 for Side C, 4 for Side D.',
+    'If tracks are grouped by Side A / Side B (Lado A / Lado B) or multi-disc Side 1 / Side 2 / Side 3 / Side 4, set discNumber accordingly (1, 2, 3, 4...) AND set sideLabel to match how it is printed (e.g. "Side A", "Side B", "Side 1", "Side 2", "Side 3", "Side 4", or null for a single CD).',
     'Return a single strict JSON object with this exact shape:',
     '{',
     '  "tracks": [',
     '    {',
     '      "discNumber": 1,',
+    '      "sideLabel": "Side A" or "Side 1" or null,',
     '      "trackNumber": 1,',
     '      "title": "Exact Song Title",',
     '      "duration": "3:45" or null',

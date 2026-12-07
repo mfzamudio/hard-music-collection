@@ -152,8 +152,18 @@
     "appendSideAi": "+ Side B (AI)",
     "scanningTracksAi": "Reading tracklist from photo with Gemini AI...",
     "scanTracksNoKey": "Configure your Gemini API key in Settings to scan tracklists from photos.",
+    "tapForLyrics": "Tap any song to view lyrics",
     "changeCover": "Change Cover",
     "close": "Close"
+  },
+  "lyrics": {
+    "title": "Lyrics",
+    "loading": "Loading lyrics...",
+    "instrumental": "This is an instrumental track.",
+    "notFound": "Lyrics were not found in free databases for this track.",
+    "offline": "Connect to the internet to load song lyrics.",
+    "searchOnline": "Search Lyrics Online",
+    "source": "Source"
   },
   "coverPicker": {
     "title": "Choose Album Cover",

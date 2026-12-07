@@ -4,6 +4,7 @@ import {
   Camera,
   Disc3,
   ExternalLink,
+  FileText,
   ImageIcon,
   ListMusic,
   Loader2,
@@ -20,8 +21,10 @@ import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
 import { analyzeTracklistWithGemini, getGeminiApiKey } from '../../services/geminiVision';
+import { formatTrackGroupLabel } from '../../services/lyrics';
 import { ItemForm, createEmptyFormValues } from './ItemForm';
 import { CoverPickerModal, type CoverSelectionPayload } from './CoverPickerModal';
+import { LyricsModal } from './LyricsModal';
 
 interface ItemDetailModalProps {
   item: CollectionItem;
@@ -40,9 +43,13 @@ export function ItemDetailModal({
   onDelete,
   onTracklistCached,
 }: ItemDetailModalProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [isEditing, setIsEditing] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [selectedLyricsTrack, setSelectedLyricsTrack] = useState<{
+    track: TrackItem;
+    sideHeader?: string;
+  } | null>(null);
   const [tracks, setTracks] = useState<TrackItem[]>(item.tracklist ?? []);
   const [coverUrl, setCoverUrl] = useState<string | undefined>(item.coverImageUrl);
   const [loadingTracks, setLoadingTracks] = useState(false);
@@ -82,6 +89,7 @@ export function ItemDetailModal({
         const shifted = extracted.map((tr, idx) => ({
           ...tr,
           discNumber: nextDisc,
+          sideLabel: tr.sideLabel || (item.format === 'vinyl' ? undefined : undefined),
           trackNumber: idx + 1,
         }));
         mergedTracks = [...tracks, ...shifted];
@@ -200,7 +208,8 @@ export function ItemDetailModal({
   };
 
   const uniqueDiscs = Array.from(new Set(tracks.map((tr) => tr.discNumber ?? 1))).sort((a, b) => a - b);
-  const isMultiDisc = uniqueDiscs.length > 1;
+  const hasExplicitSideLabels = tracks.some((tr) => Boolean(tr.sideLabel));
+  const showGroupHeaders = uniqueDiscs.length > 1 || (item.format === 'vinyl' && hasExplicitSideLabels);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
@@ -453,39 +462,66 @@ export function ItemDetailModal({
                   <span>{scanningTracksAi ? t('detail.scanningTracksAi') : t('detail.loadingTracks')}</span>
                 </div>
               ) : tracks.length > 0 ? (
-                <div className="max-h-56 overflow-y-auto pr-1 space-y-2">
-                  {uniqueDiscs.map((disc) => {
-                    const discTracks = tracks.filter((tr) => (tr.discNumber ?? 1) === disc);
-                    return (
-                      <div key={disc} className="space-y-1">
-                        {isMultiDisc && (
-                          <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-amber-400/90">
-                            {t('detail.disc')} {disc}
-                          </p>
-                        )}
-                        <ol className="divide-y divide-zinc-800/70">
-                          {discTracks.map((tr) => (
-                            <li
-                              key={`${disc}-${tr.trackNumber}-${tr.title}`}
-                              className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                            >
-                              <div className="flex items-baseline gap-2.5 min-w-0">
-                                <span className="w-5 shrink-0 text-right font-mono text-[11px] text-zinc-500">
-                                  {tr.trackNumber.toString().padStart(2, '0')}
-                                </span>
-                                <span className="truncate text-zinc-200">{tr.title}</span>
-                              </div>
-                              {tr.durationMs && (
-                                <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-                                  {formatTrackDuration(tr.durationMs)}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <p className="text-[11px] text-zinc-500">{t('detail.tapForLyrics')}</p>
+                  <div className="max-h-60 overflow-y-auto pr-1 space-y-2.5">
+                    {uniqueDiscs.map((disc) => {
+                      const discTracks = tracks.filter((tr) => (tr.discNumber ?? 1) === disc);
+                      const explicitLabel = discTracks.find((tr) => tr.sideLabel)?.sideLabel;
+                      const groupHeader = showGroupHeaders
+                        ? formatTrackGroupLabel(disc, {
+                            format: item.format,
+                            totalGroups: uniqueDiscs.length,
+                            subFormat: item.subFormat,
+                            explicitLabel,
+                            lang,
+                          })
+                        : undefined;
+
+                      return (
+                        <div key={disc} className="space-y-1">
+                          {groupHeader && (
+                            <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-amber-400/90">
+                              {groupHeader}
+                            </p>
+                          )}
+                          <ol className="divide-y divide-zinc-800/70">
+                            {discTracks.map((tr) => (
+                              <li key={`${disc}-${tr.trackNumber}-${tr.title}`}>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedLyricsTrack({
+                                      track: tr,
+                                      sideHeader: groupHeader,
+                                    })
+                                  }
+                                  className="group flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-left text-xs transition hover:bg-zinc-800/60 active:scale-[0.99]"
+                                >
+                                  <div className="flex items-baseline gap-2.5 min-w-0">
+                                    <span className="w-5 shrink-0 text-right font-mono text-[11px] text-zinc-500">
+                                      {tr.trackNumber.toString().padStart(2, '0')}
+                                    </span>
+                                    <span className="truncate text-zinc-200 group-hover:text-amber-200">
+                                      {tr.title}
+                                    </span>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-2">
+                                    {tr.durationMs && (
+                                      <span className="font-mono text-[11px] text-zinc-500">
+                                        {formatTrackDuration(tr.durationMs)}
+                                      </span>
+                                    )}
+                                    <FileText className="h-3.5 w-3.5 text-zinc-600 group-hover:text-amber-400" />
+                                  </div>
+                                </button>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <p className="py-1 text-xs text-zinc-500">
@@ -542,6 +578,18 @@ export function ItemDetailModal({
           onSelect={handleCoverSelected}
           onRemove={handleCoverRemoved}
           onClose={() => setShowCoverPicker(false)}
+        />
+      )}
+
+      {selectedLyricsTrack && (
+        <LyricsModal
+          artist={item.artist}
+          albumTitle={item.title}
+          trackTitle={selectedLyricsTrack.track.title}
+          sideHeader={selectedLyricsTrack.sideHeader}
+          trackNumber={selectedLyricsTrack.track.trackNumber}
+          isOnline={isOnline}
+          onClose={() => setSelectedLyricsTrack(null)}
         />
       )}
     </div>
