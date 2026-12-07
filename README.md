@@ -1,6 +1,6 @@
 # Hard Music Collection
 
-> An offline-first Android Progressive Web App (PWA) for Vinyl and CD crate-diggers — scan barcodes or vintage album covers, stop buying duplicates in thrift stores, verify market value on Discogs, and sync your inventory to Google Drive at **$0/month** infrastructure cost.
+> An offline-first Android Progressive Web App (PWA) for Vinyl and CD crate-diggers — scan barcodes or vintage album covers, stop buying duplicates in thrift stores, browse album tracklists, analyze your collection, verify market value on Discogs, and sync to Google Drive at **$0/month** infrastructure cost.
 
 **Live PWA Demo:** [https://mzamudio.com/hard-music-collection/](https://mzamudio.com/hard-music-collection/)
 
@@ -17,11 +17,12 @@
 
 Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—until you get home and realize you bought your second copy of an album you already own. Worse, vintage pressings from the 1950s–1970s rarely have barcodes, and record-store basements frequently have little or no cell reception.
 
-**Hard Music Collection** solves these real-world constraints without paying for servers or databases:
+**Hard Music Collection** solves these real-world constraints without paying for servers or managed databases:
 - **Zero-latency offline duplicate checks** backed by `IndexedDB` (Dexie.js).
-- **Dual camera capture:** hardware-accelerated barcode scanning (`BarcodeDetector` + `@zxing/browser` fallback) for CDs & modern vinyls, plus **Gemini AI cover/label recognition (BYOK)** for vintage records without barcodes.
+- **Dual camera capture:** hardware-accelerated barcode scanning (`BarcodeDetector` + `@zxing/browser` fallback) for CDs & modern vinyls, plus **Gemini AI cover/label recognition (BYOK, `gemini-3.5-flash-lite` default)** for vintage records without barcodes.
+- **Official cover art & full tracklists:** automatically fetches high-res (`400x400`) album artwork, primary genre, and tracklists (with durations & multi-disc grouping) via the free, CORS-enabled **iTunes Search & Lookup API** (with MusicBrainz / Cover Art Archive fallback), caches them locally for offline viewing, and includes a 1-tap **Fetch Missing Covers** backfill button for existing items.
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
-- **Built-in Analytics & Global Data Enrichment:** visualizes local collection KPIs (formats, genres, top artists, decades, Goldmine conditions, thrift stores, estimated gain) alongside **MusicBrainz global metadata** (artist countries & community genre tags), and exports denormalized **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
+- **Built-in Analytics & Global Data Enrichment:** visualizes local collection KPIs (formats, genres, top artists, decades, Goldmine conditions, thrift stores, estimated gain) alongside **MusicBrainz global metadata** (artist countries & community genre tags), and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
 - **Instant Discogs treasure check:** 1-tap external Discogs search pre-filled with the scanned barcode, artist, album, and catalog number.
 - **Bilingual UI:** runtime **English / Spanish (`EN` / `ES`)** toggle.
 
@@ -32,13 +33,17 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 ```mermaid
 flowchart TD
     UI["Mobile-First React PWA (EN / ES)"] --> Scanner["Camera Scanner"]
-    UI --> Collection["Collection Search & Filter"]
+    UI --> Collection["Collection + Tracklist Detail"]
     UI --> DupEngine["3-Tier Duplicate Engine"]
     UI --> Stats["Analytics & Global Insights"]
 
     Scanner -->|Modern CDs & Vinyl| Barcode["BarcodeDetector / ZXing"]
     Scanner -->|Vintage Vinyl Covers| Gemini["Gemini Vision REST API (BYOK)"]
-    Barcode -->|Optional Online Lookup| MB["MusicBrainz + Cover Art Archive"]
+
+    Barcode -->|"Primary UPC + Tracklist (CORS: *)"| iTunes["iTunes Search & Lookup API"]
+    Scanner -->|"Official 400x400 Cover + Tracklist"| iTunes
+    Collection -->|"1-Tap Backfill & Tracklist Cache"| iTunes
+    Barcode -->|Fallback Metadata| MB["MusicBrainz + Cover Art Archive"]
     Stats -->|"Artist Country & Global Tags"| MB
 
     DupEngine --> IDB[("Local IndexedDB (Dexie.js)")]
@@ -47,7 +52,7 @@ flowchart TD
     UI -->|1-Tap Price Check| Discogs["Discogs Web Search"]
 
     IDB <-->|"LWW Merge + Tombstones (drive.file)"| GDrive["Google Drive JSON Sync"]
-    IDB -->|"Analytics CSV / NDJSON"| BI["Python / DuckDB / Power BI"]
+    IDB -->|"30-Column Analytics CSV / NDJSON"| BI["Python / DuckDB / Power BI"]
     IDB <-->|"Portable Backup"| Export["JSON / CSV Export & Import"]
 ```
 
@@ -57,7 +62,7 @@ flowchart TD
 3. **Normalized Artist + Title Match:** strips diacritics, punctuation, ampersands, and leading `"The"`, combined with Jaccard token similarity. Alerts clearly distinguish **exact same-format duplicates** from **owned-in-another-format** matches (e.g., owning the CD when holding the Vinyl LP).
 
 ### Offline-First Google Drive Sync
-- Every local write commits immediately to `IndexedDB` so scanning and browsing work in **Airplane Mode**.
+- Every local write commits immediately to `IndexedDB` so scanning, browsing, and viewing cached tracklists work in **Airplane Mode**.
 - Syncing merges local and remote records by `id` using `updatedAt` timestamps and `deletedAt` soft-delete tombstones, preventing deleted records from resurrecting across devices.
 - Uses strictly `https://www.googleapis.com/auth/drive.file` so the app can only read and write its own `hard-music-collection.json` file.
 
@@ -69,12 +74,13 @@ flowchart TD
 | :--- | :--- |
 | **Framework** | React 19, TypeScript, Vite |
 | **Styling & Icons** | Tailwind CSS v4, `lucide-react` |
-| **PWA / Offline** | `vite-plugin-pwa` (Workbox precaching, Android standalone manifest) |
+| **PWA / Offline** | `vite-plugin-pwa` (Workbox `autoUpdate`, Android standalone manifest) |
 | **Local Persistence** | `IndexedDB` via `Dexie.js` & `dexie-react-hooks` |
 | **Barcode Scanning** | Native `BarcodeDetector` API + `@zxing/browser` fallback |
-| **AI Cover Recognition** | Gemini Vision REST API (client-side image compression + configurable model ID) |
-| **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 |
-| **Testing & CI/CD** | Vitest, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **AI Cover Recognition** | Gemini Vision REST API (`gemini-3.5-flash-lite` default, configurable model ID, supports `AQ.` & `AIza` keys) |
+| **Album Metadata & Tracklists** | iTunes Search & Lookup API (primary, `CORS: *`) + MusicBrainz & Cover Art Archive (fallback & global artist enrichment) |
+| **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
+| **Testing & CI/CD** | Vitest (`6` suites / `21` tests), `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 
@@ -106,17 +112,11 @@ npm run preview
 
 ## Documentation
 
-- **[PRD.md](./PRD.md)** — Product Requirements Document (v1.1 scope, user flows, data schema, and post-v1 roadmap).
+- **[PRD.md](./PRD.md)** — Product Requirements Document (v1.3 scope, user flows, data schema, and verified API decisions).
 - **[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md)** — Phased engineering architecture, module breakdown, and risk mitigations.
-- **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** — Step-by-step instructions to deploy to GitHub Pages, configure your free Google Drive OAuth Web Client ID, set up a Gemini API key, and install the PWA on Android.
-
----
-
-## Roadmap
-
-- **v1 (Current):** Offline-first Android PWA, Barcode + Gemini AI Cover scanners, MusicBrainz barcode lookup, 3-tier duplicate detector, Discogs 1-tap price check, Google Drive LWW cloud sync, Analytics & Global MusicBrainz Enrichment tab, Analytics CSV/NDJSON exports, JSON/CSV backup/restore, `EN / ES` UI switch.
-- **v2 (Planned):** Full Discogs API integration (automated in-app marketplace pricing, `have/want` rarity ratio, pressing metadata).
-- **v3 (Planned):** Wantlist / Grail tracker, collection valuation dashboard, and batch shelf-scanning mode.
+- **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** — Step-by-step instructions to deploy to GitHub Pages, configure your free Google Drive OAuth Web Client ID, set up a Gemini API key, and install/update the PWA on Android.
+- **[ROADMAP.md](./ROADMAP.md)** — Planned post-v1 features (Discogs API pricing, Wantlist, DuckDB-WASM analytics, batch scanning, and multi-provider sync).
+- **[AGENTS.md](./AGENTS.md)** — Persistent project memory, architectural invariants, and verified production gotchas for AI-assisted development sessions.
 
 ---
 

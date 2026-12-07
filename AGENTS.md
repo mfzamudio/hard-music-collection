@@ -1,0 +1,81 @@
+# AGENTS.md — Project Memory & Engineering Context
+
+This file preserves verified architectural decisions, live production details, and real-world caveats for future AI-assisted development sessions (Antigravity, Claude Code, Copilot, Codex).
+
+---
+
+## 1. Project Identity & Live Deployment
+
+- **Repository:** `https://github.com/mfzamudio/hard-music-collection` (public, default branch `main`)
+- **Live Production URL:** `https://mzamudio.com/hard-music-collection/` (GitHub Pages with custom domain `mzamudio.com`, HTTPS approved, deployed via `.github/workflows/deploy.yml`)
+- **Purpose:** Zero-cost ($0/month), offline-first Android PWA for Vinyl & CD collectors to scan records in thrift/vinyl stores, prevent duplicate purchases, view album tracklists, check Discogs values, run collection analytics, and sync to Google Drive.
+- **Owner:** Mario Zamudio (`mzamudio@gmail.com`, GitHub `mfzamudio`)
+- **Language Policy:**
+  - All codebase, comments, commit messages, tests, and `.md` documentation MUST be in **English**.
+  - App UI MUST maintain full **English (`en.json`) and Spanish (`es.json`)** parity with the runtime toggle.
+  - Chat interaction with Mario is in **Spanish** (unless he switches to English).
+
+---
+
+## 2. Architecture & Key Modules
+
+| Area | Primary Files | Key Invariants |
+| :--- | :--- | :--- |
+| **App Entry & Tabs** | `src/App.tsx`, `src/components/layout/AppShell.tsx` | State-driven 5-tab navigation (`collection`, `scan`, `add`, `stats`, `settings`). **Do not switch to History API paths** — state-driven tabs prevent GitHub Pages subpath 404s on reload. |
+| **Local Persistence** | `src/db/database.ts`, `src/db/repository.ts`, `src/types/collection.ts` | Dexie.js (`IndexedDB`, DB `hard_music_collection_db`). Every delete MUST be a **soft delete** (`deletedAt = ISO`, `updatedAt = ISO`) so deletions propagate across devices via Google Drive sync instead of resurrecting. |
+| **Duplicate Engine** | `src/services/normalize.ts`, `src/services/duplicateDetector.ts` | 3 priority tiers: (1) Exact barcode with UPC-A 12-digit ↔ EAN-13 leading-`0` equivalence, (2) Exact alphanumeric catalog #, (3) Normalized artist+title (diacritics/punctuation/leading `"the"` stripped + Jaccard ≥ 0.75). Always ignores records with `deletedAt`. |
+| **Camera Scanners** | `src/components/scanner/BarcodeScanner.tsx`, `CoverAIScanner.tsx`, `src/pages/ScanPage.tsx` | Barcode uses native `BarcodeDetector` first, `@zxing/browser` fallback, rear camera, optional torch & haptics. Vintage AI cover uses client-side canvas JPEG compression (max 1024px) → Gemini REST API. |
+| **Gemini Vision (BYOK)** | `src/services/geminiVision.ts` | API key stored strictly in device `localStorage` (`hmc_gemini_api_key`), never committed or synced. Default model: **`gemini-3.5-flash-lite`**. Model ID MUST remain editable in Settings and sanitized via `normalizeGeminiModelId` (strips `models/` prefix). |
+| **Album Metadata, Covers & Tracklists** | `src/services/coverArt.ts`, `src/services/musicBrainz.ts`, `src/components/collection/ItemDetailModal.tsx` | Primary lookup: **iTunes Search & Lookup API** (`CORS: *`, free, no key). UPC lookup (`lookup?upc=...&entity=song`) returns album + `400x400` cover + tracklist in 1 call. Fallback: MusicBrainz + Cover Art Archive. |
+| **Google Drive Sync** | `src/services/googleDriveSync.ts` | Client-side Google Identity Services (GIS) OAuth 2.0 + Drive API v3 using restricted scope `https://www.googleapis.com/auth/drive.file` on `hard-music-collection.json`. Deterministic Last-Write-Wins merge (`mergeCollections`) by `id` + `updatedAt` + `deletedAt`. |
+| **Analytics & Global Data** | `src/services/analyticsEngine.ts`, `src/services/globalEnrichment.ts`, `src/pages/StatsPage.tsx` | Transparent KPIs with explicit sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`), MusicBrainz artist enrichment (`1.1s` throttle, deduplicated by unique artist), and 30-column Analytics CSV (UTF-8 BOM) + NDJSON exports. |
+| **Manual Backup** | `src/services/backupExport.ts` | Lossless JSON (`DriveSyncEnvelope`) and RFC-4180 CSV (UTF-8 BOM) export/import with `merge` and `replace` modes. Always preserve `tracklist` and global enrichment fields on import. |
+
+---
+
+## 3. Verified Production Gotchas (Do Not Regress!)
+
+1. **MusicBrainz Returns `503` Under Browser User-Agents:**
+   - Verified live: `musicbrainz.org/ws/2/release/` frequently returns `503` when called from browsers (which cannot customize `User-Agent`), and `403` from Node's default UA.
+   - **Rule:** Keep **iTunes Search & Lookup API** (`Access-Control-Allow-Origin: *`, HTTP 200) as the **primary** source for barcode UPC lookup, `400x400` cover art, and tracklists. Keep MusicBrainz strictly as secondary fallback and optional global artist enrichment.
+2. **iTunes Multi-Edition UPC Tracklist Trap:**
+   - Verified live: `itunes.apple.com/lookup?upc=720642442524&entity=song` (Nirvana *Nevermind*) returns `187` results across multiple editions.
+   - **Rule:** `parseItunesLookupResponse` MUST always filter tracks strictly by `r.collectionId === primaryCollection.collectionId`.
+3. **UPCitemdb Blocks Cross-Origin Browser Requests:**
+   - Verified live: `api.upcitemdb.com` returns `Access-Control-Allow-Origin: https://www.upcitemdb.com`. Do not use it directly from client-side `fetch`.
+4. **Google Gemini API Key Format & Model Deprecation:**
+   - Newer Google AI Studio keys start with **`AQ.Ab...`** (Authorization Key format), not just legacy `AIza...`. Never add regex validation requiring `AIza`.
+   - `gemini-2.5-flash` was deprecated for new accounts in favor of **`gemini-3.5-flash-lite`**. Always keep the Gemini Model ID user-editable in Settings.
+5. **Android Mobile Autofill Prepends `https://` to OAuth Client IDs:**
+   - Real-device Android issue: pasting `xxxx.apps.googleusercontent.com` caused mobile autofill to prepend `https://`, triggering Google `Error 401: invalid_client`.
+   - **Rule:** Keep `sanitizeGoogleClientId()` stripping `^https?://`, trailing slashes, and all whitespace.
+6. **Google Cloud Console OAuth Origins & Testing Mode:**
+   - Production uses custom domain `https://mzamudio.com` (Google Cloud project `ailab-test-491818`). Authorized JS origins must include `https://mzamudio.com` (and `https://www.mzamudio.com`), and Mario's Gmail must remain in **Audience → Test users** while in *Testing* mode.
+7. **PWA Auto-Updates Without Reinstall:**
+   - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit.
+
+---
+
+## 4. Verification Commands
+
+Always run before committing/pushing:
+
+```bash
+npm run test    # Vitest suite (currently 6 test files / 21 tests)
+npm run build   # Strict tsc -b && vite build + Workbox PWA generation
+```
+
+**Current Test Coverage:**
+- `tests/normalize.test.ts` — Text, diacritics, catalog #, UPC-A↔EAN-13 equivalence, Jaccard similarity.
+- `tests/duplicateDetector.test.ts` — 3-tier matching, cross-format warning, tombstone exclusion.
+- `tests/coverArt.test.ts` — iTunes album scoring, compilation matching, `collectionId` track filtering, duration formatting, OAuth Client ID sanitization.
+- `tests/driveMerge.test.ts` — LWW conflict resolution, disjoint merge, soft-delete tombstone propagation.
+- `tests/backupExport.test.ts` — Lossless JSON and UTF-8 BOM CSV round-trips.
+- `tests/analyticsEngine.test.ts` — Sample-sized KPIs/ROI, local vs. global genre aggregation, country stats, 30-column Analytics CSV/NDJSON exports.
+
+---
+
+## 5. Current Status & Next Priorities
+
+- **v1.3 Live & Verified on Android:** Barcode scanning (iTunes UPC + MusicBrainz fallback), Gemini AI cover scanning (`gemini-3.5-flash-lite`), 400x400 official cover art + 1-tap backfill, cached offline tracklists in item details, Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
+- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) (start with v1.x cover candidate picker / offline artwork caching, or v2.0 Discogs API pricing).

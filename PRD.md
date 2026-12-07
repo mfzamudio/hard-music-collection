@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 1.2 (MVP Specification — Added Analytics & Global Enrichment Module)
-- **Status:** Draft — Pending Approval
+- **Document Version:** 1.3 (Production v1 — Added iTunes UPC/Cover/Tracklist Engine & Verified Live APIs)
+- **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)
 - **App UI Languages:** English (`EN`) and Spanish (`ES`) with runtime toggle
@@ -145,11 +145,13 @@ Duplicate alerts **must display**:
 - Which format(s) are already owned (e.g., *"You already own this on CD"* vs. *"You already own this on Vinyl (LP)"*).
 - Condition and user notes from the existing entry (helps decide if the store copy is an upgrade!).
 
-### FR-5: Free Metadata Lookup & Discogs Price Check (v1)
+### FR-5: Free Metadata Lookup, Official Cover Art, Tracklists & Discogs Price Check (v1)
 - **External Discogs Quick-Link (Zero-API):** Every scan result, manual check, and collection item detail view includes a **"Search on Discogs"** button opening `https://www.discogs.com/search/?q=<query>&type=release` in a new tab/window.
-  - Query priority: `barcode` (if present and user chooses barcode search) or `artist + title (+ catalogNumber)`.
-- **Open Barcode Metadata Lookup (Optional, Zero-Key):** When online, barcode scans query **MusicBrainz API** (free, no API key required) to auto-populate Artist, Title, Year, Label, and fetch cover thumbnail from **Cover Art Archive** if available.
-  - **Verification Required During Implementation:** Browser-side `fetch` requests to MusicBrainz (CORS support and `User-Agent` header restrictions in browsers) must be tested live during development; if restricted, barcode lookup gracefully falls back to manual/AI entry without blocking v1.
+  - Query priority: `artist + title (+ catalogNumber)` or `barcode`.
+- **Primary Barcode, Cover Art & Tracklist Engine (Zero-Key, `CORS: *`):**
+  - Uses **iTunes Search & Lookup API** (`itunes.apple.com/lookup?upc=<digits>&entity=song` and `itunes.apple.com/search?entity=album`) to resolve UPC/EAN barcode metadata, official `400x400` HTTPS album cover art, primary genre, and complete album tracklists (filtering tracks strictly by primary `collectionId` to handle multi-edition UPCs).
+  - Automatically runs after both **Barcode Scans** and **AI Cover Scans**, supports 1-tap **Fetch Missing Covers** backfill on the Collection tab, and auto-caches tracklists when viewing item details.
+- **Secondary Fallback & Global Artist Enrichment:** **MusicBrainz API** + **Cover Art Archive** act as secondary fallback for physical/regional pressings and power the **Stats** tab's global artist enrichment (`artistCountry`, `artistType`, `globalTags`). *(Verified during implementation: MusicBrainz frequently returns `503` under generic browser `User-Agent` headers, so iTunes serves as the primary browser-native lookup).*
 
 ### FR-6: Inventory Management
 - Full CRUD (Create, Read, Update, Delete) for collection entries.
@@ -192,6 +194,13 @@ export type MediaFormat = 'vinyl' | 'cd';
 
 export type MediaCondition = 'M' | 'NM' | 'VG+' | 'VG' | 'G+' | 'G' | 'F' | 'P';
 
+export interface TrackItem {
+  trackNumber: number;
+  title: string;
+  durationMs?: number;
+  discNumber?: number;
+}
+
 export interface CollectionItem {
   id: string;                      // UUID v4
   artist: string;                  // Required
@@ -203,7 +212,8 @@ export interface CollectionItem {
   catalogNumber?: string;          // Spine/label catalog #, e.g., 'SHVL 804'
   barcode?: string;                // Normalized digits only (EAN/UPC)
   genre?: string;                  // Optional free text or tag
-  coverImageUrl?: string;          // External URL (e.g., Cover Art Archive) or compressed data URL
+  coverImageUrl?: string;          // Official 400x400 HTTPS artwork URL (iTunes / Cover Art Archive)
+  tracklist?: TrackItem[];         // Cached album tracklist with durations & disc numbers
   mediaCondition?: MediaCondition; // Goldmine grade
   sleeveCondition?: MediaCondition;// Goldmine grade
   purchasePrice?: number;          // Price paid at store
@@ -217,6 +227,14 @@ export interface CollectionItem {
   createdAt: string;               // ISO-8601 timestamp
   updatedAt: string;               // ISO-8601 timestamp
   deletedAt?: string;              // ISO-8601 soft-delete tombstone for Google Drive sync
+
+  // Global metadata enrichment fields (MusicBrainz open data)
+  artistCountry?: string;
+  artistType?: string;
+  globalTags?: string[];
+  musicBrainzArtistId?: string;
+  musicBrainzReleaseId?: string;
+  enrichedAt?: string;
 
   // Indexed normalized fields for fast offline duplicate checking
   normalizedArtist: string;
@@ -251,7 +269,7 @@ export interface DriveSyncEnvelope {
 | **Cloud Sync & Backup** | Google Identity Services (OAuth 2.0) + Google Drive REST API v3 (`drive.file` scope) | Zero-cost personal cloud backup in the user's own Google Drive without a backend server. |
 | **Barcode Scanning** | Native `BarcodeDetector` API (Chrome Android) + fallback (`@zxing/browser` or `html5-qrcode`) | Native Chrome Android API is hardware-accelerated and fast; fallback covers devices/browsers lacking native support. |
 | **AI Cover Scan** | Direct `fetch` to Gemini REST API (user-supplied API key in Settings) | Zero backend required, low cost/free tier via Google AI Studio. |
-| **Metadata (v1)** | MusicBrainz API + Cover Art Archive (free, no key) + Discogs Web Deep-Links | Zero API setup and $0 cost. |
+| **Metadata & Tracklists (v1)** | iTunes Search & Lookup API (primary, `CORS: *`) + MusicBrainz / Cover Art Archive (fallback & global artist enrichment) + Discogs Web Deep-Links | Zero API setup, $0 cost, reliable browser CORS, official 400x400 artwork & tracklists. |
 | **Deployment** | GitHub Actions → GitHub Pages | Automated deploy on push to `main`, free HTTPS hosting. |
 
 ### Assumptions & Items Requiring Verification During Implementation
@@ -293,17 +311,4 @@ export interface DriveSyncEnvelope {
 
 ## 10. Future Roadmap (Post-v1)
 
-### Phase 2: Discogs API Integration (Deferred from v1)
-- **What it involves:**
-  - Creating a free Discogs developer account to obtain a **Personal Access Token** (Discogs API is historically free for personal/non-commercial use with rate limits, e.g., ~60 authenticated requests/min — *exact current terms and rate limits must be verified in official Discogs API documentation before Phase 2*).
-  - **Technical Consideration:** Discogs requires a custom `User-Agent` header and enforces browser CORS policies on some endpoints. Calling it directly from GitHub Pages may work for some endpoints or may require a lightweight free-tier serverless proxy (e.g., Cloudflare Workers free tier) to inject headers cleanly and avoid CORS blocks.
-- **Planned Capabilities:**
-  - Automatic lookup of exact pressing details (matrix/runout, label, country, pressing year, tracklist, cover art) by barcode or catalog number.
-  - In-app **Marketplace Price Guide** (`lowest_price`, median sales price, `have` vs. `want` demand ratio) to automatically highlight "Treasure" finds.
-  - Optional two-way sync with a user's Discogs Collection.
-
-### Phase 3: Power Collector Features & Additional Sync Options
-- **Wantlist / Grail Tracker:** Maintain a list of sought-after records and alert if scanned.
-- **Collection Valuation Dashboard:** Total estimated collection value, top treasures, breakdown by decade/genre/format.
-- **Batch Scanning Mode:** Rapidly catalog an existing home collection shelf-by-shelf.
-- **Alternative Sync Providers (Optional):** Support syncing to a private GitHub repository (`collection.json`) as an alternative to Google Drive.
+See **[ROADMAP.md](./ROADMAP.md)** for the full prioritized multi-version roadmap (v1.x polish, v2.0 Discogs API integration, v2.5 DuckDB-WASM & BI analytics, and v3.0 power collector workflows).
