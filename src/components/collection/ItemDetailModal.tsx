@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  Camera,
   Disc3,
   ExternalLink,
   ImageIcon,
   ListMusic,
   Loader2,
   Pencil,
+  Plus,
   RefreshCw,
   Sparkles,
   Trash2,
@@ -16,6 +19,7 @@ import type { CollectionItem, CollectionItemDraft, TrackItem } from '../../types
 import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
+import { analyzeTracklistWithGemini, getGeminiApiKey } from '../../services/geminiVision';
 import { ItemForm, createEmptyFormValues } from './ItemForm';
 import { CoverPickerModal, type CoverSelectionPayload } from './CoverPickerModal';
 
@@ -42,9 +46,69 @@ export function ItemDetailModal({
   const [tracks, setTracks] = useState<TrackItem[]>(item.tracklist ?? []);
   const [coverUrl, setCoverUrl] = useState<string | undefined>(item.coverImageUrl);
   const [loadingTracks, setLoadingTracks] = useState(false);
+  const [scanningTracksAi, setScanningTracksAi] = useState(false);
+  const [trackAiError, setTrackAiError] = useState<string | null>(null);
   const [trackFetchAttempted, setTrackFetchAttempted] = useState(
     Boolean(item.tracklist && item.tracklist.length > 0),
   );
+  const trackPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const trackScanModeRef = useRef<'replace' | 'append'>('replace');
+
+  const triggerTrackPhotoScan = (mode: 'replace' | 'append') => {
+    setTrackAiError(null);
+    if (!getGeminiApiKey()) {
+      setTrackAiError(t('detail.scanTracksNoKey'));
+      return;
+    }
+    trackScanModeRef.current = mode;
+    trackPhotoInputRef.current?.click();
+  };
+
+  const handleTrackPhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setTrackAiError(null);
+    setScanningTracksAi(true);
+    try {
+      const extracted = await analyzeTracklistWithGemini(file, {
+        artist: item.artist,
+        title: item.title,
+      });
+
+      let mergedTracks: TrackItem[];
+      if (trackScanModeRef.current === 'append' && tracks.length > 0) {
+        const maxDisc = Math.max(...tracks.map((tr) => tr.discNumber ?? 1));
+        const nextDisc = maxDisc + 1;
+        const shifted = extracted.map((tr, idx) => ({
+          ...tr,
+          discNumber: nextDisc,
+          trackNumber: idx + 1,
+        }));
+        mergedTracks = [...tracks, ...shifted];
+      } else {
+        mergedTracks = extracted;
+      }
+
+      setTracks(mergedTracks);
+      const now = new Date().toISOString();
+      await bulkPutItems([
+        {
+          ...item,
+          coverImageUrl: coverUrl,
+          tracklist: mergedTracks,
+          updatedAt: now,
+        },
+      ]);
+      markPendingSync(true);
+      onTracklistCached?.();
+    } catch (err) {
+      setTrackAiError(err instanceof Error ? err.message : 'Tracklist scan failed.');
+    } finally {
+      setScanningTracksAi(false);
+      setTrackFetchAttempted(true);
+      if (trackPhotoInputRef.current) trackPhotoInputRef.current.value = '';
+    }
+  };
 
   const handleCoverSelected = async (selection: CoverSelectionPayload) => {
     setCoverUrl(selection.coverImageUrl);
@@ -319,8 +383,8 @@ export function ItemDetailModal({
             </dl>
 
             {/* Tracklist Section */}
-            <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
+            <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ListMusic className="h-4 w-4 text-amber-400" />
                   <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-200">
@@ -334,22 +398,59 @@ export function ItemDetailModal({
                 </div>
 
                 {isOnline && (
-                  <button
-                    type="button"
-                    disabled={loadingTracks}
-                    onClick={() => void loadTracklistFromWeb(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${loadingTracks ? 'animate-spin' : ''}`} />
-                    {t('detail.loadTracks')}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      ref={trackPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleTrackPhotoSelected}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={loadingTracks || scanningTracksAi}
+                      onClick={() => triggerTrackPhotoScan('replace')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                    >
+                      <Camera className="h-3 w-3" />
+                      {t('detail.scanTracksAi')}
+                    </button>
+                    {tracks.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={loadingTracks || scanningTracksAi}
+                        onClick={() => triggerTrackPhotoScan('append')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[11px] font-semibold text-violet-200 hover:bg-violet-500/20 disabled:opacity-50"
+                      >
+                        <Plus className="h-3 w-3" />
+                        {t('detail.appendSideAi')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={loadingTracks || scanningTracksAi}
+                      onClick={() => void loadTracklistFromWeb(true)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${loadingTracks ? 'animate-spin' : ''}`} />
+                      {t('detail.loadTracks')}
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {loadingTracks ? (
+              {trackAiError && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  <span>{trackAiError}</span>
+                </div>
+              )}
+
+              {loadingTracks || scanningTracksAi ? (
                 <div className="flex items-center gap-2 py-3 text-xs text-zinc-400">
                   <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
-                  <span>{t('detail.loadingTracks')}</span>
+                  <span>{scanningTracksAi ? t('detail.scanningTracksAi') : t('detail.loadingTracks')}</span>
                 </div>
               ) : tracks.length > 0 ? (
                 <div className="max-h-56 overflow-y-auto pr-1 space-y-2">

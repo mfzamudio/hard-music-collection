@@ -6,7 +6,11 @@ import {
   upgradeItunesArtworkUrl,
 } from '../src/services/coverArt';
 import { sanitizeGoogleClientId } from '../src/services/googleDriveSync';
-import { parseGeminiCoverPayload } from '../src/services/geminiVision';
+import {
+  parseDurationToMs,
+  parseGeminiCoverPayload,
+  parseGeminiTracklistPayload,
+} from '../src/services/geminiVision';
 
 describe('coverArt matching, tracklist parsing, and artwork upgrade', () => {
   it('upgrades iTunes 100x100bb thumbnail URL to 400x400bb', () => {
@@ -169,5 +173,21 @@ describe('coverArt matching, tracklist parsing, and artwork upgrade', () => {
     const parsedSingle = parseGeminiCoverPayload(singleLegacy);
     expect(parsedSingle).toHaveLength(1);
     expect(parsedSingle[0].artist).toBe('The Doors');
+  });
+
+  it('parses AI tracklist photo JSON including Side A/B labels and mm:ss durations', () => {
+    const raw = JSON.stringify({
+      tracks: [
+        { side: 'B', trackNumber: 1, title: 'La Vida Sigue Igual', duration: '3:36' },
+        { side: 'A', trackNumber: 1, title: 'Yo Canto', duration: '3:20' },
+        { side: 'A', trackNumber: 2, title: 'Gwendolyne', duration: null },
+      ],
+    });
+    const tracks = parseGeminiTracklistPayload(raw);
+    expect(tracks).toHaveLength(3);
+    expect(tracks[0]).toMatchObject({ discNumber: 1, trackNumber: 1, title: 'Yo Canto', durationMs: 200000 });
+    expect(tracks[1]).toMatchObject({ discNumber: 1, trackNumber: 2, title: 'Gwendolyne', durationMs: undefined });
+    expect(tracks[2]).toMatchObject({ discNumber: 2, trackNumber: 1, title: 'La Vida Sigue Igual', durationMs: 216000 });
+    expect(parseDurationToMs('1:02:05')).toBe(3725000);
   });
 });

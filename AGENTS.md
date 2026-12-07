@@ -77,5 +77,5 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 
 ## 5. Current Status & Next Priorities
 
-- **v1.4 Live & Verified on Android:** Barcode scanning (iTunes UPC + MusicBrainz fallback), single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, smarter cover scoring + **CoverPickerModal** (visual search, image URL, compressed custom photo), cached offline tracklists, Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
+- **v1.5 Live & Verified on Android:** Barcode scanning (iTunes UPC + MusicBrainz fallback), single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, smarter cover scoring + **CoverPickerModal** (visual search, image URL, compressed custom photo), cached offline tracklists + **AI photo tracklist extraction** (back cover / Side A & Side B vinyl labels), Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
 - **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) (start with v1.x cover candidate picker / offline artwork caching, or v2.0 Discogs API pricing).

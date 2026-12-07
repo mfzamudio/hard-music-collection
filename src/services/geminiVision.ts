@@ -1,4 +1,4 @@
-import type { MediaFormat } from '../types/collection';
+import type { MediaFormat, TrackItem } from '../types/collection';
 
 const GEMINI_KEY_STORAGE = 'hmc_gemini_api_key';
 const GEMINI_MODEL_STORAGE = 'hmc_gemini_model_id';
@@ -241,6 +241,180 @@ export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverRes
     throw new Error('No recognizable Vinyl or CD releases were detected in this photo.');
   }
   return results;
+}
+
+export function parseDurationToMs(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value > 1000 ? Math.round(value) : Math.round(value * 1000);
+  }
+  if (typeof value !== 'string') return undefined;
+  const cleaned = value.trim();
+  const mmss = cleaned.match(/^(\d{1,2}):(\d{2})$/);
+  if (mmss) {
+    const mins = Number.parseInt(mmss[1], 10);
+    const secs = Number.parseInt(mmss[2], 10);
+    if (secs < 60) return (mins * 60 + secs) * 1000;
+  }
+  const hhmmss = cleaned.match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+  if (hhmmss) {
+    const hrs = Number.parseInt(hhmmss[1], 10);
+    const mins = Number.parseInt(hhmmss[2], 10);
+    const secs = Number.parseInt(hhmmss[3], 10);
+    if (mins < 60 && secs < 60) return (hrs * 3600 + mins * 60 + secs) * 1000;
+  }
+  return undefined;
+}
+
+/**
+ * Parses Gemini JSON response for tracklist photos (back cover, inner sleeve, or vinyl center label).
+ */
+export function parseGeminiTracklistPayload(rawText: string): TrackItem[] {
+  const trimmed = rawText.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const parsed = JSON.parse(candidate) as unknown;
+
+  let rawList: unknown[] = [];
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>;
+    if (Array.isArray(obj.tracks)) rawList = obj.tracks;
+    else if (Array.isArray(obj.tracklist)) rawList = obj.tracklist;
+  }
+
+  const tracks: TrackItem[] = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const entry = rawList[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    if (!title) continue;
+
+    const rawDisc =
+      typeof obj.discNumber === 'number' && obj.discNumber >= 1
+        ? Math.floor(obj.discNumber)
+        : typeof obj.side === 'string'
+          ? obj.side.trim().toUpperCase().startsWith('B') || obj.side.trim() === '2'
+            ? 2
+            : obj.side.trim().toUpperCase().startsWith('C') || obj.side.trim() === '3'
+              ? 3
+              : obj.side.trim().toUpperCase().startsWith('D') || obj.side.trim() === '4'
+                ? 4
+                : 1
+          : 1;
+
+    const rawTrackNum =
+      typeof obj.trackNumber === 'number' && obj.trackNumber >= 1
+        ? Math.floor(obj.trackNumber)
+        : tracks.filter((t) => (t.discNumber ?? 1) === rawDisc).length + 1;
+
+    tracks.push({
+      discNumber: rawDisc,
+      trackNumber: rawTrackNum,
+      title,
+      durationMs: parseDurationToMs(obj.durationMs ?? obj.duration),
+    });
+  }
+
+  return tracks.sort(
+    (a, b) => (a.discNumber ?? 1) - (b.discNumber ?? 1) || a.trackNumber - b.trackNumber,
+  );
+}
+
+/**
+ * Extracts a record's tracklist from a photo of its back cover, inner sleeve, or vinyl center label
+ * using Gemini Vision (BYOK).
+ */
+export async function analyzeTracklistWithGemini(
+  file: File,
+  context?: { artist?: string; title?: string },
+): Promise<TrackItem[]> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error('Gemini API key is not configured.');
+  }
+
+  const modelId = getGeminiModelId();
+  const { base64, mimeType } = await compressImageToBase64(file, 1400);
+
+  const albumHint =
+    context?.artist || context?.title
+      ? `Album context: ${[context.artist, context.title].filter(Boolean).join(' - ')}.`
+      : '';
+
+  const prompt = [
+    'You are extracting the complete song tracklist from a photo of a Vinyl record or CD (back cover, inner sleeve, booklet, or vinyl center label).',
+    albumHint,
+    'Read EVERY visible track title in exact order.',
+    'If tracks are grouped by Side A / Side B (Lado A / Lado B) or Disc 1 / Disc 2, set discNumber to 1 for Side A / Disc 1, 2 for Side B / Disc 2, 3 for Side C, 4 for Side D.',
+    'Return a single strict JSON object with this exact shape:',
+    '{',
+    '  "tracks": [',
+    '    {',
+    '      "discNumber": 1,',
+    '      "trackNumber": 1,',
+    '      "title": "Exact Song Title",',
+    '      "duration": "3:45" or null',
+    '    }',
+    '  ]',
+    '}',
+    'Return ONLY valid JSON without markdown explanation. Do not invent tracks that are not visible in the photo.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: base64,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    let errText = `Gemini API error (${res.status})`;
+    try {
+      const errJson = (await res.json()) as { error?: { message?: string } };
+      if (errJson.error?.message) errText = errJson.error.message;
+    } catch {
+      // keep status text
+    }
+    throw new Error(errText);
+  }
+
+  const payload = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+
+  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    throw new Error('Gemini returned an empty response.');
+  }
+
+  const tracks = parseGeminiTracklistPayload(text);
+  if (tracks.length === 0) {
+    throw new Error('No readable track titles were detected in this photo.');
+  }
+  return tracks;
 }
 
 export async function testGeminiConnection(apiKey: string, modelId: string): Promise<void> {
