@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 1.4 (Production v1.7 — Wikipedia-First Covers/Tracklists, Vinyl Side Grouping, AI Multi-Scan & On-Demand Lyrics)
+- **Document Version:** 1.5 (Production v1.8 — Added Barcode Camera Autofocus, Tap-to-Refocus & Hardware Zoom)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)
@@ -122,7 +122,9 @@ When crate-digging at thrift stores, flea markets, and secondhand record shops f
 - Handles GitHub Pages base path cleanly (e.g., `https://<username>.github.io/hard-music-collection/`).
 
 ### FR-2: Camera Barcode Scanner
-- Uses rear-facing camera (`facingMode: "environment"`).
+- Uses `1080p` rear-facing camera (`facingMode: "environment"`) for crisp capture of dense/small barcodes.
+- Enables continuous autofocus (`focusMode: "continuous"`) automatically when supported, plus tap-to-refocus with reticle feedback on the viewfinder.
+- Exposes native hardware zoom controls (`1x` / `2x` / `3x` quick presets + continuous slider up to `5x`) when supported by the device camera so small barcodes can be framed comfortably from optimal focus distance.
 - Supports standard music retail barcodes: `EAN-13`, `UPC-A`, `EAN-8`, `UPC-E`, `CODE-128`.
 - Audio/haptic feedback (vibration via `navigator.vibrate`, configurable) on successful scan.
 - Flashlight/torch toggle if exposed by device camera capabilities.

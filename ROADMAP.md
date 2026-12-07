@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v1.7** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v1.8.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -11,6 +11,7 @@ This roadmap tracks planned enhancements after the live **v1.7** release (`https
 - [x] **AI Tracklist Photo Scanner (Shipped in v1.5):** Extract missing tracklists directly from photos of back covers or Side A / Side B vinyl labels with append-side support.
 - [x] **Wikipedia-First Album Covers & Tracklists (Shipped in v1.6):** Query English & Spanish Wikipedia (`origin=*`) first for authentic original LP artwork and structured Side A/B tracklists, with iTunes gap-fill.
 - [x] **On-Demand Song Lyrics & Vinyl Side Discrimination (Shipped in v1.7):** Tap any song in the tracklist to view lyrics via LRCLIB + lyrics.ovh ($0, `CORS: *`); discriminate Vinyl tracks by `Side A / Side B` (single LP) or `Side 1–4` (multi-LP / Box Sets) vs. `Disc 1 / Disc 2` for CDs.
+- [x] **Barcode Scanner Autofocus & Hardware Zoom (Shipped in v1.8):** `1080p` rear camera capture with continuous autofocus, tap-to-refocus reticle, and hardware zoom controls (`1x` / `2x` / `3x` presets + continuous slider) for tiny CD/vinyl barcodes.
 - [ ] **Offline Artwork Runtime Caching:** Add Workbox `CacheFirst` runtime caching rules for `is*-ssl.mzstatic.com` and `coverartarchive.org` so previously viewed album covers also render in Airplane Mode.
 - [ ] **Batch Tracklist Backfill:** Extend the Collection/Stats backfill flow so records that already have covers can also batch-fetch missing tracklists in one tap.
 - [ ] **Configurable Currency Selector:** Support `USD`, `CAD`, `EUR`, `GBP`, and `COP` in Settings instead of defaulting to `USD`.
