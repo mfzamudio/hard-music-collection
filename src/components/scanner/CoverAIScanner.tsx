@@ -9,11 +9,11 @@ import {
 
 interface CoverAIScannerProps {
   isOnline: boolean;
-  onResult: (result: GeminiCoverResult, previewUrl: string) => void;
+  onResults: (results: GeminiCoverResult[], previewUrl: string) => void;
   onGoToSettings: () => void;
 }
 
-export function CoverAIScanner({ isOnline, onResult, onGoToSettings }: CoverAIScannerProps) {
+export function CoverAIScanner({ isOnline, onResults, onGoToSettings }: CoverAIScannerProps) {
   const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -32,8 +32,8 @@ export function CoverAIScanner({ isOnline, onResult, onGoToSettings }: CoverAISc
     setAnalyzing(true);
 
     try {
-      const result = await analyzeCoverWithGemini(file);
-      onResult(result, localPreview);
+      const results = await analyzeCoverWithGemini(file);
+      onResults(results, localPreview);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI analysis failed.');
     } finally {

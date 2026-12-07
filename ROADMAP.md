@@ -1,12 +1,13 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v1.3** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v1.4** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
 ## v1.x — Near-Term Polish & Crate-Digging UX
 
-- [ ] **Cover Art Candidate Picker:** Let users pick from the top 3–5 cover art matches (iTunes / Cover Art Archive) when a vintage reissue or obscure compilation returns an imperfect primary match, plus allow uploading/capturing a custom compressed thumbnail fallback if no online cover exists.
+- [x] **Cover Art Candidate Picker (Shipped in v1.4):** Visual grid of iTunes cover candidates with editable search query, direct image URL input, compressed `300x300` custom physical sleeve photo fallback, and automatic tracklist sync on selection.
+- [x] **Multi-Record AI Photo Detection (Shipped in v1.4):** Photograph multiple CDs/vinyls in a single frame; Gemini detects every visible release and provides a 1-by-1 import queue with live duplicate badges.
 - [ ] **Offline Artwork Runtime Caching:** Add Workbox `CacheFirst` runtime caching rules for `is*-ssl.mzstatic.com` and `coverartarchive.org` so previously viewed album covers also render in Airplane Mode.
 - [ ] **Batch Tracklist Backfill:** Extend the Collection/Stats backfill flow so records that already have covers can also batch-fetch missing tracklists in one tap.
 - [ ] **Configurable Currency Selector:** Support `USD`, `CAD`, `EUR`, `GBP`, and `COP` in Settings instead of defaulting to `USD`.

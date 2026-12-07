@@ -6,6 +6,7 @@ import {
   upgradeItunesArtworkUrl,
 } from '../src/services/coverArt';
 import { sanitizeGoogleClientId } from '../src/services/googleDriveSync';
+import { parseGeminiCoverPayload } from '../src/services/geminiVision';
 
 describe('coverArt matching, tracklist parsing, and artwork upgrade', () => {
   it('upgrades iTunes 100x100bb thumbnail URL to 400x400bb', () => {
@@ -108,5 +109,65 @@ describe('coverArt matching, tracklist parsing, and artwork upgrade', () => {
     expect(
       sanitizeGoogleClientId(' https://1019472287209-3utabc.apps.googleusercontent.com/ '),
     ).toBe('1019472287209-3utabc.apps.googleusercontent.com');
+  });
+
+  it('penalizes karaoke/tribute knockoffs and rejects unrelated Greatest Hits for self-titled vintage albums', () => {
+    const rolling = pickBestItunesResult(
+      'The Rolling Stones',
+      'Emotional Rescue',
+      [
+        {
+          collectionId: 1,
+          artistName: 'Karaoke Tribute Band',
+          collectionName: 'Emotional Rescue (Karaoke Tribute)',
+          artworkUrl100: 'https://example.com/karaoke/100x100bb.jpg',
+          releaseDate: '2015-01-01T00:00:00Z',
+        },
+        {
+          collectionId: 2,
+          artistName: 'The Rolling Stones',
+          collectionName: 'Emotional Rescue',
+          artworkUrl100: 'https://example.com/rs/100x100bb.jpg',
+          releaseDate: '1980-06-20T00:00:00Z',
+        },
+      ],
+      1980,
+    );
+    expect(rolling?.collectionId).toBe(2);
+
+    const julio = pickBestItunesResult(
+      'Julio Iglesias',
+      'Julio Iglesias',
+      [
+        {
+          collectionId: 3,
+          artistName: 'Julio Iglesias',
+          collectionName: 'My Life: The Greatest Hits',
+          artworkUrl100: 'https://example.com/julio-gh/100x100bb.jpg',
+          releaseDate: '1998-01-01T00:00:00Z',
+        },
+      ],
+      1969,
+    );
+    expect(julio).toBeNull();
+  });
+
+  it('parses multi-release Gemini Vision JSON arrays and legacy single objects', () => {
+    const multiJson = JSON.stringify({
+      items: [
+        { artist: 'Green Day', title: "Greatest Hits: God's Favorite Band", format: 'cd', releaseYear: 2017 },
+        { artist: 'The Rolling Stones', title: 'Emotional Rescue', format: 'vinyl', releaseYear: 1980 },
+        { artist: 'UB40', title: 'Labour of Love', format: 'vinyl', releaseYear: 1983 },
+      ],
+    });
+    const parsedMulti = parseGeminiCoverPayload(multiJson);
+    expect(parsedMulti).toHaveLength(3);
+    expect(parsedMulti[0].artist).toBe('Green Day');
+    expect(parsedMulti[1].releaseYear).toBe(1980);
+
+    const singleLegacy = '```json\n{"artist":"The Doors","title":"The Doors","format":"vinyl"}\n```';
+    const parsedSingle = parseGeminiCoverPayload(singleLegacy);
+    expect(parsedSingle).toHaveLength(1);
+    expect(parsedSingle[0].artist).toBe('The Doors');
   });
 });

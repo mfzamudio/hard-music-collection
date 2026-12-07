@@ -9,6 +9,15 @@ export interface CoverArtResult {
   source: 'itunes' | 'coverartarchive';
 }
 
+export interface CoverCandidate {
+  collectionId: number;
+  artist: string;
+  title: string;
+  releaseYear?: number;
+  primaryGenre?: string;
+  coverImageUrl: string;
+}
+
 export interface AlbumDetailsResult {
   artist: string;
   title: string;
@@ -40,6 +49,29 @@ interface ItunesSearchResponse {
   resultCount?: number;
   results?: ItunesEntry[];
 }
+
+const NOISE_KEYWORDS = [
+  'karaoke',
+  'tribute',
+  'made famous',
+  'lullaby',
+  'ringtone',
+  '8-bit',
+  'instrumental version',
+  'in the style of',
+];
+
+const COMPILATION_KEYWORDS = [
+  'greatest hits',
+  'best of',
+  'very best',
+  'anthology',
+  'essential',
+  'gold',
+  'live at',
+  'live in',
+  'unplugged',
+];
 
 function isCompilationArtist(artist: string): boolean {
   const norm = normalizeText(artist);
@@ -106,10 +138,13 @@ export function pickBestItunesResult(
   artist: string,
   title: string,
   results: ItunesEntry[],
+  releaseYear?: number,
 ): CoverArtResult | null {
   const normArtist = normalizeText(artist);
   const normTitle = normalizeText(title);
+  const rawTitleLower = title.toLowerCase();
   const compilation = isCompilationArtist(artist);
+  const isSelfTitled = Boolean(normArtist && normTitle && normArtist === normTitle);
 
   let bestScore = -1;
   let bestMatch: ItunesEntry | null = null;
@@ -118,6 +153,8 @@ export function pickBestItunesResult(
     const rawArt = item.artworkUrl100 || item.artworkUrl60;
     if (!rawArt && !item.collectionId) continue;
 
+    const candArtistRaw = (item.artistName || '').toLowerCase();
+    const candTitleRaw = (item.collectionName || '').toLowerCase();
     const candArtist = normalizeText(item.artistName);
     const candTitle = normalizeText(item.collectionName);
 
@@ -131,11 +168,42 @@ export function pickBestItunesResult(
     const artistSim = compilation ? 0.8 : normArtist ? tokenSimilarity(normArtist, candArtist) : 0;
     const artistExact = !compilation && normArtist && candArtist === normArtist ? 1 : 0;
 
-    const score = titleSim * 3 + titleExact * 1.5 + titleContains + artistSim * 2 + artistExact;
+    // Penalize karaoke/tribute/instrumental knockoffs unless user explicitly searched for them
+    let penalty = 0;
+    for (const kw of NOISE_KEYWORDS) {
+      if ((candTitleRaw.includes(kw) || candArtistRaw.includes(kw)) && !rawTitleLower.includes(kw)) {
+        penalty += 3.0;
+      }
+    }
 
+    // Penalize Greatest Hits / Live compilations when target title does not ask for them
+    for (const kw of COMPILATION_KEYWORDS) {
+      if (candTitleRaw.includes(kw) && !rawTitleLower.includes(kw)) {
+        penalty += 1.4;
+      }
+    }
+
+    // Reward release year proximity when provided
+    let yearBonus = 0;
+    if (releaseYear && item.releaseDate) {
+      const m = item.releaseDate.match(/^(\d{4})/);
+      if (m) {
+        const candYear = Number.parseInt(m[1], 10);
+        const diff = Math.abs(candYear - releaseYear);
+        if (diff === 0) yearBonus = 1.0;
+        else if (diff <= 1) yearBonus = 0.5;
+      }
+    }
+
+    const score =
+      titleSim * 3.2 + titleExact * 1.8 + titleContains + artistSim * 2 + artistExact + yearBonus - penalty;
+
+    // Require genuine title relevance so missing vintage albums don't grab a random Greatest Hits
     const validMatch = compilation
       ? titleSim >= 0.35 || titleContains > 0
-      : titleSim >= 0.3 || artistSim >= 0.5 || titleContains > 0;
+      : isSelfTitled
+        ? artistExact === 1 && (titleExact === 1 || titleSim >= 0.65)
+        : (titleSim >= 0.35 || titleContains > 0) && (artistSim >= 0.35 || !normArtist);
 
     if (validMatch && score > bestScore) {
       bestScore = score;
@@ -143,7 +211,7 @@ export function pickBestItunesResult(
     }
   }
 
-  if (!bestMatch) return null;
+  if (!bestMatch || bestScore < 0.8) return null;
   const art = bestMatch.artworkUrl100 || bestMatch.artworkUrl60;
   if (!art) return null;
 
@@ -153,6 +221,112 @@ export function pickBestItunesResult(
     collectionId: bestMatch.collectionId,
     source: 'itunes',
   };
+}
+
+/**
+ * Searches iTunes for visual cover art candidates so the user can manually pick
+ * the exact album cover and tracklist.
+ */
+export async function searchCoverCandidates(
+  query: string,
+  limit = 12,
+): Promise<CoverCandidate[]> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return [];
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
+  try {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=album&limit=${limit}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return [];
+    const data = (await res.json()) as ItunesSearchResponse;
+    const seen = new Set<number>();
+    const candidates: CoverCandidate[] = [];
+
+    for (const item of data.results ?? []) {
+      const art = item.artworkUrl100 || item.artworkUrl60;
+      if (!art || !item.collectionId || seen.has(item.collectionId)) continue;
+      seen.add(item.collectionId);
+      const yearMatch = item.releaseDate?.match(/^(\d{4})/);
+      candidates.push({
+        collectionId: item.collectionId,
+        artist: item.artistName?.trim() || '',
+        title: item.collectionName?.trim() || '',
+        releaseYear: yearMatch ? Number.parseInt(yearMatch[1], 10) : undefined,
+        primaryGenre: item.primaryGenreName?.trim() || undefined,
+        coverImageUrl: upgradeItunesArtworkUrl(art),
+      });
+    }
+    return candidates;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Fetches exact tracklist and details for a specific iTunes collectionId.
+ */
+export async function fetchTracklistByCollectionId(
+  collectionId: number,
+): Promise<{ tracklist: TrackItem[]; coverImageUrl?: string; primaryGenre?: string } | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const url = `https://itunes.apple.com/lookup?id=${encodeURIComponent(String(collectionId))}&entity=song`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = (await res.json()) as ItunesSearchResponse;
+    const parsed = parseItunesLookupResponse(data.results ?? []);
+    if (!parsed) return null;
+    return {
+      tracklist: parsed.tracklist,
+      coverImageUrl: parsed.coverImageUrl,
+      primaryGenre: parsed.primaryGenre,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Center-crops and compresses a user-captured cover photo to a lightweight 300x300 JPEG data URL (~20-30 KB),
+ * useful for rare vintage pressings absent from online catalogs.
+ */
+export async function compressCustomCoverFile(file: File, size = 300): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Failed to decode image'));
+    el.src = dataUrl;
+  });
+
+  const minSide = Math.min(img.width, img.height);
+  const sx = Math.floor((img.width - minSide) / 2);
+  const sy = Math.floor((img.height - minSide) / 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+  return canvas.toDataURL('image/jpeg', 0.76);
 }
 
 /**
@@ -198,6 +372,7 @@ export async function lookupBarcodeItunes(barcode: string): Promise<AlbumDetails
 export async function fetchCoverArt(
   artist: string,
   title: string,
+  releaseYear?: number,
 ): Promise<CoverArtResult | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return null;
@@ -216,11 +391,11 @@ export async function fetchCoverArt(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);
     try {
-      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=album&limit=8`;
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=album&limit=10`;
       const res = await fetch(url, { signal: controller.signal });
       if (res.ok) {
         const data = (await res.json()) as ItunesSearchResponse;
-        const picked = pickBestItunesResult(cleanArtist, cleanTitle, data.results ?? []);
+        const picked = pickBestItunesResult(cleanArtist, cleanTitle, data.results ?? [], releaseYear);
         if (picked) return picked;
       }
     } finally {
@@ -278,12 +453,13 @@ export async function fetchCoverArt(
 export async function fetchAlbumTracklist(
   artist: string,
   title: string,
+  releaseYear?: number,
 ): Promise<{ tracklist: TrackItem[]; coverImageUrl?: string; primaryGenre?: string } | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return null;
   }
 
-  const cover = await fetchCoverArt(artist, title);
+  const cover = await fetchCoverArt(artist, title, releaseYear);
   if (!cover) return null;
 
   if (!cover.collectionId) {
@@ -294,34 +470,12 @@ export async function fetchAlbumTracklist(
     };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
-  try {
-    const url = `https://itunes.apple.com/lookup?id=${encodeURIComponent(String(cover.collectionId))}&entity=song`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) {
-      return {
-        tracklist: [],
-        coverImageUrl: cover.coverImageUrl,
-        primaryGenre: cover.primaryGenre,
-      };
-    }
-    const data = (await res.json()) as ItunesSearchResponse;
-    const parsed = parseItunesLookupResponse(data.results ?? []);
-    return {
-      tracklist: parsed?.tracklist ?? [],
-      coverImageUrl: parsed?.coverImageUrl || cover.coverImageUrl,
-      primaryGenre: parsed?.primaryGenre || cover.primaryGenre,
-    };
-  } catch {
-    return {
-      tracklist: [],
-      coverImageUrl: cover.coverImageUrl,
-      primaryGenre: cover.primaryGenre,
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
+  const details = await fetchTracklistByCollectionId(cover.collectionId);
+  return {
+    tracklist: details?.tracklist ?? [],
+    coverImageUrl: details?.coverImageUrl || cover.coverImageUrl,
+    primaryGenre: details?.primaryGenre || cover.primaryGenre,
+  };
 }
 
 export interface CoverBackfillProgress {
@@ -348,7 +502,7 @@ export async function backfillMissingCovers(
   let completed = 0;
 
   for (const item of missing) {
-    const result = await fetchAlbumTracklist(item.artist, item.title);
+    const result = await fetchAlbumTracklist(item.artist, item.title, item.releaseYear);
     completed++;
 
     if (result?.coverImageUrl) {

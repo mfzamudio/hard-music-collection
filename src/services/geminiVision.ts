@@ -58,10 +58,10 @@ export function setGeminiModelId(modelId: string): void {
 }
 
 /**
- * Compresses and resizes an image File client-side to max 1024px JPEG
- * to minimize mobile upload size and latency.
+ * Compresses and resizes an image File client-side to max 1280px JPEG
+ * so multi-album shelf/table photos stay legible while keeping mobile uploads fast.
  */
-export async function compressImageToBase64(file: File, maxDimension = 1024): Promise<{ base64: string; mimeType: string }> {
+export async function compressImageToBase64(file: File, maxDimension = 1280): Promise<{ base64: string; mimeType: string }> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -90,40 +90,104 @@ export async function compressImageToBase64(file: File, maxDimension = 1024): Pr
   if (!ctx) throw new Error('Canvas 2D context unavailable');
   ctx.drawImage(img, 0, 0, width, height);
 
-  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85);
   const base64 = jpegDataUrl.split(',')[1] || '';
   return { base64, mimeType: 'image/jpeg' };
 }
 
-function extractJsonBlock(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  return JSON.parse(candidate) as Record<string, unknown>;
+function normalizeSingleItem(raw: Record<string, unknown>): GeminiCoverResult | null {
+  const artist = typeof raw.artist === 'string' ? raw.artist.trim() : '';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (!artist && !title) return null;
+
+  const rawFormat = typeof raw.format === 'string' ? raw.format.toLowerCase() : '';
+  const format: MediaFormat | undefined =
+    rawFormat === 'vinyl' || rawFormat === 'cd' ? rawFormat : undefined;
+
+  const yearNum =
+    typeof raw.releaseYear === 'number' && raw.releaseYear > 1900 && raw.releaseYear <= 2100
+      ? raw.releaseYear
+      : typeof raw.releaseYear === 'string' && /^\d{4}$/.test(raw.releaseYear.trim())
+        ? Number.parseInt(raw.releaseYear.trim(), 10)
+        : undefined;
+
+  const conf =
+    raw.confidence === 'high' || raw.confidence === 'medium' || raw.confidence === 'low'
+      ? raw.confidence
+      : 'medium';
+
+  return {
+    artist,
+    title,
+    format,
+    releaseYear: yearNum,
+    label: typeof raw.label === 'string' ? raw.label.trim() || undefined : undefined,
+    catalogNumber: typeof raw.catalogNumber === 'string' ? raw.catalogNumber.trim() || undefined : undefined,
+    confidence: conf,
+  };
 }
 
-export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverResult> {
+/**
+ * Parses Gemini JSON response supporting `{ items: [...] }`, raw arrays `[...]`,
+ * or legacy single-object `{ artist, title, ... }` payloads.
+ */
+export function parseGeminiCoverPayload(rawText: string): GeminiCoverResult[] {
+  const trimmed = rawText.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const parsed = JSON.parse(candidate) as unknown;
+
+  let rawList: unknown[] = [];
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>;
+    if (Array.isArray(obj.items)) {
+      rawList = obj.items;
+    } else {
+      rawList = [obj];
+    }
+  }
+
+  return rawList
+    .map((entry) =>
+      entry && typeof entry === 'object' ? normalizeSingleItem(entry as Record<string, unknown>) : null,
+    )
+    .filter((item): item is GeminiCoverResult => item !== null);
+}
+
+/**
+ * Identifies ONE OR MULTIPLE physical Vinyl/CD releases visible in a single photo
+ * (album covers, sleeves, spines, or center labels).
+ */
+export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverResult[]> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new Error('Gemini API key is not configured.');
   }
 
   const modelId = getGeminiModelId();
-  const { base64, mimeType } = await compressImageToBase64(file);
+  const { base64, mimeType } = await compressImageToBase64(file, 1280);
 
   const prompt = [
-    'You are identifying a physical music release (Vinyl record or CD) from a photo of its album cover, sleeve, spine, or center label.',
-    'Extract the release metadata as a single strict JSON object with these keys:',
+    'You are identifying physical music releases (Vinyl records or CDs) from a photo.',
+    'The photo may contain ONE OR MULTIPLE album covers, sleeves, CD cases, spines, or vinyl center labels.',
+    'Identify EVERY distinct, legible music release visible in the photo (ordered left-to-right, top-to-bottom).',
+    'Return a single strict JSON object with this exact shape:',
     '{',
-    '  "artist": "string (primary artist or band name, empty string if unknown)",',
-    '  "title": "string (album or single title, empty string if unknown)",',
-    '  "format": "vinyl" | "cd" | null,',
-    '  "releaseYear": number | null,',
-    '  "label": "string or null (record label visible on cover/label)",',
-    '  "catalogNumber": "string or null (catalog code visible on spine/label, e.g. SHVL 804)",',
-    '  "confidence": "high" | "medium" | "low"',
+    '  "items": [',
+    '    {',
+    '      "artist": "string (primary artist or band name, use Various for compilations)",',
+    '      "title": "string (exact album or single title without typos)",',
+    '      "format": "vinyl" | "cd" | null,',
+    '      "releaseYear": number | null,',
+    '      "label": "string or null (record label visible on cover/label)",',
+    '      "catalogNumber": "string or null (catalog code visible on spine/label, e.g. SHVL 804)",',
+    '      "confidence": "high" | "medium" | "low"',
+    '    }',
+    '  ]',
     '}',
-    'Return ONLY valid JSON without markdown explanation.',
+    'Return ONLY valid JSON without markdown explanation. Do not invent releases that are not visible.',
   ].join('\n');
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -172,30 +236,11 @@ export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverRes
     throw new Error('Gemini returned an empty response.');
   }
 
-  const parsed = extractJsonBlock(text);
-  const rawFormat = typeof parsed.format === 'string' ? parsed.format.toLowerCase() : '';
-  const format: MediaFormat | undefined =
-    rawFormat === 'vinyl' || rawFormat === 'cd' ? rawFormat : undefined;
-
-  const yearNum =
-    typeof parsed.releaseYear === 'number' && parsed.releaseYear > 1900 && parsed.releaseYear <= 2100
-      ? parsed.releaseYear
-      : undefined;
-
-  const conf =
-    parsed.confidence === 'high' || parsed.confidence === 'medium' || parsed.confidence === 'low'
-      ? parsed.confidence
-      : 'medium';
-
-  return {
-    artist: typeof parsed.artist === 'string' ? parsed.artist.trim() : '',
-    title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
-    format,
-    releaseYear: yearNum,
-    label: typeof parsed.label === 'string' ? parsed.label.trim() || undefined : undefined,
-    catalogNumber: typeof parsed.catalogNumber === 'string' ? parsed.catalogNumber.trim() || undefined : undefined,
-    confidence: conf,
-  };
+  const results = parseGeminiCoverPayload(text);
+  if (results.length === 0) {
+    throw new Error('No recognizable Vinyl or CD releases were detected in this photo.');
+  }
+  return results;
 }
 
 export async function testGeminiConnection(apiKey: string, modelId: string): Promise<void> {

@@ -1,5 +1,13 @@
-import { useMemo, useState } from 'react';
-import { Loader2, RotateCcw, ScanBarcode, Sparkles } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Layers,
+  Loader2,
+  RotateCcw,
+  ScanBarcode,
+  Sparkles,
+} from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { findDuplicates } from '../services/duplicateDetector';
@@ -17,6 +25,11 @@ import {
 
 type ScanMode = 'barcode' | 'ai_cover';
 
+interface AiQueueEntry {
+  data: GeminiCoverResult;
+  status: 'pending' | 'added' | 'skipped';
+}
+
 interface ScanPageProps {
   items: CollectionItem[];
   isOnline: boolean;
@@ -33,7 +46,13 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
 
+  // Multi-record AI queue state
+  const [aiQueue, setAiQueue] = useState<AiQueueEntry[]>([]);
+  const [activeQueueIndex, setActiveQueueIndex] = useState<number>(0);
+  const lookupSeqRef = useRef(0);
+
   const activeValues = liveValues ?? scannedValues;
+  const isMultiQueue = aiQueue.length > 1;
 
   const matches = useMemo(() => {
     if (!activeValues) return [];
@@ -49,7 +68,84 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
     );
   }, [activeValues, items]);
 
+  const loadAiEntryIntoForm = useCallback(
+    async (entry: GeminiCoverResult) => {
+      const seq = ++lookupSeqRef.current;
+      const fmt = entry.format ?? 'vinyl';
+      const initial = createEmptyFormValues({
+        artist: entry.artist,
+        title: entry.title,
+        format: fmt,
+        subFormat: fmt === 'vinyl' ? 'LP (12")' : 'Album (Jewel/Digipak)',
+        releaseYear: entry.releaseYear ? String(entry.releaseYear) : '',
+        label: entry.label ?? '',
+        catalogNumber: entry.catalogNumber ?? '',
+        source: 'ai_cover',
+      });
+      setScannedValues(initial);
+      setLiveValues(initial);
+      setFormKey((k) => k + 1);
+      setStatusNote(
+        entry.confidence
+          ? `${t('scan.aiExtracted')} (${t('scan.aiConfidence')}: ${entry.confidence})`
+          : t('scan.aiExtracted'),
+      );
+
+      if (!isOnline || (!entry.artist && !entry.title)) {
+        setLookupLoading(false);
+        return;
+      }
+
+      setLookupLoading(true);
+      try {
+        const details = await fetchAlbumTracklist(entry.artist, entry.title, entry.releaseYear);
+        if (lookupSeqRef.current !== seq) return;
+        if (details) {
+          setScannedValues((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
+                  genre: prev.genre || details.primaryGenre || '',
+                  tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
+                }
+              : prev,
+          );
+          setLiveValues((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
+                  genre: prev.genre || details.primaryGenre || '',
+                  tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
+                }
+              : prev,
+          );
+        }
+      } finally {
+        if (lookupSeqRef.current === seq) {
+          setLookupLoading(false);
+        }
+      }
+    },
+    [isOnline, t],
+  );
+
+  const resetScanner = () => {
+    lookupSeqRef.current++;
+    setScannedValues(null);
+    setLiveValues(null);
+    setStatusNote(null);
+    setLookupLoading(false);
+    setAiQueue([]);
+    setActiveQueueIndex(0);
+  };
+
   const handleBarcodeDetected = async (barcode: string) => {
+    const seq = ++lookupSeqRef.current;
+    setAiQueue([]);
+    setActiveQueueIndex(0);
+
     const initial = createEmptyFormValues({
       barcode,
       format: 'cd',
@@ -67,6 +163,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
     setLookupLoading(true);
     try {
       const meta = await lookupBarcodeMetadata(barcode);
+      if (lookupSeqRef.current !== seq) return;
       if (meta) {
         const enriched = createEmptyFormValues({
           barcode,
@@ -90,68 +187,52 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
         setStatusNote(t('scan.metadataNotFound'));
       }
     } finally {
-      setLookupLoading(false);
-    }
-  };
-
-  const handleAiResult = async (result: GeminiCoverResult) => {
-    const fmt = result.format ?? 'vinyl';
-    const initial = createEmptyFormValues({
-      artist: result.artist,
-      title: result.title,
-      format: fmt,
-      subFormat: fmt === 'vinyl' ? 'LP (12")' : 'Album (Jewel/Digipak)',
-      releaseYear: result.releaseYear ? String(result.releaseYear) : '',
-      label: result.label ?? '',
-      catalogNumber: result.catalogNumber ?? '',
-      source: 'ai_cover',
-    });
-    setScannedValues(initial);
-    setLiveValues(initial);
-    setFormKey((k) => k + 1);
-    const aiNote = result.confidence
-      ? `${t('scan.aiExtracted')} (${t('scan.aiConfidence')}: ${result.confidence})`
-      : t('scan.aiExtracted');
-    setStatusNote(aiNote);
-
-    if (!isOnline || (!result.artist && !result.title)) return;
-
-    setLookupLoading(true);
-    try {
-      const details = await fetchAlbumTracklist(result.artist, result.title);
-      if (details) {
-        setScannedValues((prev) =>
-          prev
-            ? {
-                ...prev,
-                coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
-                genre: prev.genre || details.primaryGenre || '',
-                tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
-              }
-            : prev,
-        );
-        setLiveValues((prev) =>
-          prev
-            ? {
-                ...prev,
-                coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
-                genre: prev.genre || details.primaryGenre || '',
-                tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
-              }
-            : prev,
-        );
+      if (lookupSeqRef.current === seq) {
+        setLookupLoading(false);
       }
-    } finally {
-      setLookupLoading(false);
     }
   };
 
-  const resetScanner = () => {
-    setScannedValues(null);
-    setLiveValues(null);
-    setStatusNote(null);
-    setLookupLoading(false);
+  const handleAiResults = (results: GeminiCoverResult[]) => {
+    if (results.length === 0) return;
+    const queue: AiQueueEntry[] = results.map((data) => ({ data, status: 'pending' }));
+    setAiQueue(queue);
+    setActiveQueueIndex(0);
+    void loadAiEntryIntoForm(results[0]);
   };
+
+  const advanceQueueAfterAction = (nextStatus: 'added' | 'skipped') => {
+    if (!isMultiQueue) {
+      resetScanner();
+      return;
+    }
+
+    const updated = aiQueue.map((entry, idx) =>
+      idx === activeQueueIndex ? { ...entry, status: nextStatus } : entry,
+    );
+    setAiQueue(updated);
+
+    // Find next pending item (wrapping around if user jumped ahead earlier)
+    let nextIdx = updated.findIndex((e, idx) => idx > activeQueueIndex && e.status === 'pending');
+    if (nextIdx === -1) {
+      nextIdx = updated.findIndex((e) => e.status === 'pending');
+    }
+
+    if (nextIdx === -1) {
+      resetScanner();
+    } else {
+      setActiveQueueIndex(nextIdx);
+      void loadAiEntryIntoForm(updated[nextIdx].data);
+    }
+  };
+
+  const selectQueueIndex = (idx: number) => {
+    if (idx < 0 || idx >= aiQueue.length) return;
+    setActiveQueueIndex(idx);
+    void loadAiEntryIntoForm(aiQueue[idx].data);
+  };
+
+  const pendingCount = aiQueue.filter((e) => e.status === 'pending').length;
 
   return (
     <div className="space-y-4">
@@ -196,12 +277,80 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
         ) : (
           <CoverAIScanner
             isOnline={isOnline}
-            onResult={handleAiResult}
+            onResults={handleAiResults}
             onGoToSettings={onGoToSettings}
           />
         )
       ) : (
         <div className="space-y-3.5">
+          {/* Multi-Record AI Queue Selector */}
+          {isMultiQueue && (
+            <section className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                  <Layers className="h-4 w-4 text-amber-400" />
+                  <span>
+                    {t('scan.multiDetectedTitle')} ({aiQueue.length})
+                  </span>
+                </div>
+                <span className="rounded-full bg-zinc-950/70 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                  {pendingCount} {t('scan.multiRemaining')}
+                </span>
+              </div>
+
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {aiQueue.map((entry, idx) => {
+                  const isCurrent = idx === activeQueueIndex;
+                  const entryDups = findDuplicates(
+                    {
+                      artist: entry.data.artist,
+                      title: entry.data.title,
+                      catalogNumber: entry.data.catalogNumber,
+                      format: entry.data.format,
+                    },
+                    items,
+                  );
+
+                  return (
+                    <button
+                      key={`${idx}-${entry.data.artist}-${entry.data.title}`}
+                      type="button"
+                      onClick={() => selectQueueIndex(idx)}
+                      className={`min-w-[148px] max-w-[180px] shrink-0 rounded-xl border p-2 text-left transition ${
+                        isCurrent
+                          ? 'border-amber-400 bg-zinc-950 shadow-md shadow-amber-500/10'
+                          : 'border-zinc-800 bg-zinc-950/60 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase">
+                        <span className="text-zinc-400">#{idx + 1}</span>
+                        {entry.status === 'added' ? (
+                          <span className="inline-flex items-center gap-0.5 text-emerald-400">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {t('scan.multiAdded')}
+                          </span>
+                        ) : entry.status === 'skipped' ? (
+                          <span className="text-zinc-500">{t('scan.multiSkipped')}</span>
+                        ) : entryDups.length > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 text-rose-400">
+                            <AlertTriangle className="h-3 w-3" />
+                            DUP
+                          </span>
+                        ) : (
+                          <span className="text-emerald-300">NEW</span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-xs font-bold text-zinc-100">
+                        {entry.data.title || '—'}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-400">{entry.data.artist || '—'}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 text-xs text-zinc-400">
               {lookupLoading ? (
@@ -219,7 +368,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
               className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              {t('scan.rescan')}
+              {isMultiQueue ? t('scan.multiDone') : t('scan.rescan')}
             </button>
           </div>
 
@@ -231,12 +380,12 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
               initialValues={scannedValues}
               submitLabel={matches.length > 0 ? t('form.saveCopy') : t('form.saveAdd')}
               isDuplicate={matches.length > 0}
-              secondaryActionLabel={t('scan.scanAnother')}
-              onSecondaryAction={resetScanner}
+              secondaryActionLabel={isMultiQueue ? t('scan.multiSkip') : t('scan.scanAnother')}
+              onSecondaryAction={() => advanceQueueAfterAction('skipped')}
               onChange={setLiveValues}
               onSubmit={async (draft) => {
                 await onAddItem(draft);
-                resetScanner();
+                advanceQueueAfterAction('added');
               }}
             />
           </div>

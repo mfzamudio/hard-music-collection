@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Disc3,
   ExternalLink,
+  ImageIcon,
   ListMusic,
   Loader2,
   Pencil,
@@ -16,6 +17,7 @@ import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
 import { ItemForm, createEmptyFormValues } from './ItemForm';
+import { CoverPickerModal, type CoverSelectionPayload } from './CoverPickerModal';
 
 interface ItemDetailModalProps {
   item: CollectionItem;
@@ -36,12 +38,47 @@ export function ItemDetailModal({
 }: ItemDetailModalProps) {
   const { t } = useI18n();
   const [isEditing, setIsEditing] = useState(false);
+  const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [tracks, setTracks] = useState<TrackItem[]>(item.tracklist ?? []);
   const [coverUrl, setCoverUrl] = useState<string | undefined>(item.coverImageUrl);
   const [loadingTracks, setLoadingTracks] = useState(false);
   const [trackFetchAttempted, setTrackFetchAttempted] = useState(
     Boolean(item.tracklist && item.tracklist.length > 0),
   );
+
+  const handleCoverSelected = async (selection: CoverSelectionPayload) => {
+    setCoverUrl(selection.coverImageUrl);
+    const nextTracks = selection.tracklist && selection.tracklist.length > 0 ? selection.tracklist : tracks;
+    if (selection.tracklist && selection.tracklist.length > 0) {
+      setTracks(selection.tracklist);
+    }
+    const now = new Date().toISOString();
+    await bulkPutItems([
+      {
+        ...item,
+        coverImageUrl: selection.coverImageUrl,
+        tracklist: nextTracks.length > 0 ? nextTracks : undefined,
+        genre: item.genre || selection.primaryGenre || undefined,
+        updatedAt: now,
+      },
+    ]);
+    markPendingSync(true);
+    onTracklistCached?.();
+  };
+
+  const handleCoverRemoved = async () => {
+    setCoverUrl(undefined);
+    const now = new Date().toISOString();
+    await bulkPutItems([
+      {
+        ...item,
+        coverImageUrl: undefined,
+        updatedAt: now,
+      },
+    ]);
+    markPendingSync(true);
+    onTracklistCached?.();
+  };
 
   const discogsUrl =
     item.discogsUrl ||
@@ -58,7 +95,7 @@ export function ItemDetailModal({
 
     setLoadingTracks(true);
     try {
-      const result = await fetchAlbumTracklist(item.artist, item.title);
+      const result = await fetchAlbumTracklist(item.artist, item.title, item.releaseYear);
       if (result && result.tracklist.length > 0) {
         setTracks(result.tracklist);
         const nextCover = coverUrl || result.coverImageUrl;
@@ -172,15 +209,27 @@ export function ItemDetailModal({
           />
         ) : (
           <div className="space-y-4">
-            {coverUrl && (
-              <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-2">
+              {coverUrl ? (
                 <img
                   src={coverUrl}
                   alt={`${item.artist} - ${item.title}`}
                   className="h-44 w-44 rounded-2xl border border-zinc-800 object-cover shadow-lg"
                 />
-              </div>
-            )}
+              ) : (
+                <div className="flex h-36 w-36 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900 text-amber-400">
+                  <Disc3 className="h-14 w-14" />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCoverPicker(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/90 bg-zinc-900 px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/60 hover:text-amber-300"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                {t('detail.changeCover')}
+              </button>
+            </div>
 
             <dl className="grid grid-cols-2 gap-2.5 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5 text-xs">
               {item.releaseYear && (
@@ -382,6 +431,18 @@ export function ItemDetailModal({
           </div>
         )}
       </div>
+
+      {showCoverPicker && (
+        <CoverPickerModal
+          initialArtist={item.artist}
+          initialTitle={item.title}
+          currentCoverUrl={coverUrl}
+          isOnline={isOnline}
+          onSelect={handleCoverSelected}
+          onRemove={handleCoverRemoved}
+          onClose={() => setShowCoverPicker(false)}
+        />
+      )}
     </div>
   );
 }
