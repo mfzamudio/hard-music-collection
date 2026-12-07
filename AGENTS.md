@@ -37,7 +37,7 @@ This file preserves verified architectural decisions, live production details, a
 
 1. **MusicBrainz Returns `503` Under Browser User-Agents:**
    - Verified live: `musicbrainz.org/ws/2/release/` frequently returns `503` when called from browsers (which cannot customize `User-Agent`), and `403` from Node's default UA.
-   - **Rule:** Keep **iTunes Search & Lookup API** (`Access-Control-Allow-Origin: *`, HTTP 200) as the **primary** source for barcode UPC lookup, `400x400` cover art, and tracklists. Keep MusicBrainz strictly as secondary fallback and optional global artist enrichment.
+   - **Rule:** Keep **iTunes Lookup API** (`Access-Control-Allow-Origin: *`, HTTP 200) as the **primary** source for **UPC barcode lookups** (and fallback/gap-fill for covers & tracklists), and **Wikipedia API (`en` → `es`, `origin=*`)** as **primary** for AI cover & tracklist enrichment. Keep MusicBrainz strictly as secondary fallback and optional global artist enrichment.
 2. **iTunes Multi-Edition UPC Tracklist Trap:**
    - Verified live: `itunes.apple.com/lookup?upc=720642442524&entity=song` (Nirvana *Nevermind*) returns `187` results across multiple editions.
    - **Rule:** `parseItunesLookupResponse` MUST always filter tracks strictly by `r.collectionId === primaryCollection.collectionId`.
@@ -53,8 +53,13 @@ This file preserves verified architectural decisions, live production details, a
    - Production uses custom domain `https://mzamudio.com` (Google Cloud project `ailab-test-491818`). Authorized JS origins must include `https://mzamudio.com` (and `https://www.mzamudio.com`), and Mario's Gmail must remain in **Audience → Test users** while in *Testing* mode.
 7. **Wikipedia Fair-Use Album Covers Require Parsing `.infobox-image` (Not Default `pageimages`):**
    - Verified live: MediaWiki `prop=pageimages` defaults to free licenses and returns empty for fair-use album covers. Always extract `.infobox-image img` from `action=parse&prop=text&origin=*` (converting `//...` to `https://` and stripping tracking query params), and include a 350ms pause on batch backfills to respect Wikipedia rate limits.
-8. **PWA Auto-Updates Without Reinstall:**
-   - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit.
+8. **Lyrics APIs (`LRCLIB` + `lyrics.ovh`) Stay On-Demand (Never Bloating Drive JSON):**
+   - Verified live: `lrclib.net/api/get` & `/api/search` (`CORS: *`, HTTP 200) work on both English & vintage Spanish tracks (e.g. 1969 *Julio Iglesias*), whereas `api.lyrics.ovh` (`CORS: *`) works as secondary fallback (`404` on some older Spanish tracks).
+   - **Rule:** Keep lyrics fetched on-demand with in-memory session caching only — do NOT persist full lyrics bodies into `hard-music-collection.json` so Google Drive sync stays lightweight.
+9. **Vinyl Side Discrimination (`Side A/B` vs. `Side 1–4` vs. CD `Disc 1/2`):**
+   - Preserve `TrackItem.sideLabel` across Wikipedia `<table class="tracklist">`, Gemini AI tracklist photo extraction, and `backupExport.ts` JSON import/export. Single Vinyl LPs render `Side A`/`Side B` (`Lado A`/`Lado B`), multi-LP/2xLP/Box Sets render `Side 1`–`Side 4`, and multi-CDs render `Disc 1`/`Disc 2`.
+10. **PWA Auto-Updates Without Reinstall:**
+   - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit. On Android PWA, close from recent apps and reopen to activate a freshly downloaded Service Worker.
 
 ---
 
@@ -81,5 +86,12 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 
 ## 5. Current Status & Next Priorities
 
-- **v1.8.0 Live & Verified on Android:** `1080p` barcode scanning with continuous autofocus, tap-to-refocus & hardware zoom (`1x`–`5x`, iTunes UPC + MusicBrainz fallback), single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, **Wikipedia-first (`en` → `es`)** authentic album cover & Vinyl **Side A / Side B** (or multi-LP **Side 1–4**) tracklist extraction (with iTunes gap-fill), **CoverPickerModal** (Wikipedia + iTunes visual grid, image URL, compressed custom photo), **AI photo tracklist extraction** (back cover / Side A & Side B labels), **on-demand song lyrics viewer** (LRCLIB + lyrics.ovh), Google Drive sync, Analytics tab + 30-column BI exports, EN/ES bilingual UI.
-- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) (start with v1.x cover candidate picker / offline artwork caching, or v2.0 Discogs API pricing).
+- **Current Release:** `v1.8.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+  - `1080p` barcode scanning with continuous autofocus, tap-to-refocus & hardware zoom (`1x`–`5x`, iTunes UPC + MusicBrainz fallback).
+  - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue and live duplicate alerts.
+  - **Wikipedia-first (`en` → `es`)** authentic album cover & Vinyl **Side A / Side B** (or multi-LP **Side 1–4**) tracklist extraction (with iTunes gap-fill).
+  - **CoverPickerModal** (Wikipedia + iTunes visual grid, direct image URL, compressed `300x300` physical photo).
+  - **AI photo tracklist extraction** (back cover / Side A & Side B vinyl labels with append-side support).
+  - **On-demand song lyrics viewer** (`LRCLIB` + `lyrics.ovh` + web fallback).
+  - Offline-first `IndexedDB` + Google Drive LWW cloud sync (`drive.file`), Analytics tab + 30-column BI CSV/NDJSON exports, EN/ES bilingual UI.
+- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) — start with remaining v1.x items (offline Workbox artwork caching, batch tracklist backfill, currency selector, wantlist, manual barcode entry) or v2.0 Discogs API pricing / v2.5 DuckDB-WASM SQL explorer.
