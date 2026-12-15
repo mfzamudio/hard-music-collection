@@ -1,21 +1,32 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import en from './en.json';
 import es from './es.json';
+import fr from './fr.json';
 
-export type Language = 'en' | 'es';
+export type Language = 'en' | 'es' | 'fr';
+
+export const SUPPORTED_LANGUAGES: readonly Language[] = ['en', 'es', 'fr'] as const;
 
 type Dict = typeof en;
 
-const dictionaries: Record<Language, Dict> = { en, es };
+const dictionaries: Record<Language, Dict> = { en, es, fr };
 
 const STORAGE_KEY = 'hmc_language';
+
+export function cycleLanguage(current: Language): Language {
+  if (current === 'en') return 'es';
+  if (current === 'es') return 'fr';
+  return 'en';
+}
 
 function getInitialLanguage(): Language {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'es') return saved;
-    if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('es')) {
-      return 'es';
+    if (saved === 'en' || saved === 'es' || saved === 'fr') return saved;
+    if (typeof navigator !== 'undefined' && navigator.language) {
+      const lower = navigator.language.toLowerCase();
+      if (lower.startsWith('es')) return 'es';
+      if (lower.startsWith('fr')) return 'fr';
     }
   } catch {
     // Ignore storage errors in restricted environments
@@ -48,6 +59,12 @@ function resolvePath(dict: Dict, path: string): string {
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>(getInitialLanguage);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
   const setLang = (next: Language) => {
     setLangState(next);
     try {
@@ -62,7 +79,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     () => ({
       lang,
       setLang,
-      toggleLang: () => setLang(lang === 'en' ? 'es' : 'en'),
+      toggleLang: () => setLang(cycleLanguage(lang)),
       t: (path: string) => resolvePath(dictionaries[lang], path),
     }),
     [lang],

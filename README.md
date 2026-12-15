@@ -33,7 +33,7 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
 - **Built-in Visual Analytics & Global Data Enrichment:** visualizes local collection KPIs with **interactive SVG Pie/Donut charts** (Format, Genres, Condition, Stores), an **offline Natural Earth World Choropleth Map** of MusicBrainz artist origins (`artistCountry`), decade/artist breakdowns, and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
 - **Automated Discogs reference pricing (BYOK, $0 direct CORS):** auto-populates market reference values during barcode & AI cover scanning using Discogs `/marketplace/price_suggestions` (dynamically updating with Goldmine condition) with automatic `/marketplace/stats` (`lowest_price` + `num_for_sale`) fallback, community `have/want` counts, 1-tap refresh, batch valuation backfill in Stats, and optional manual override for rare pressings.
-- **Mobile Navigation, Theme & Bilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, and runtime **English / Spanish (`EN` / `ES`)** toggle.
+- **Mobile Navigation, Theme & Multilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, and runtime **English / Spanish / French (`EN` / `ES` / `FR`)** language selector.
 
 ---
 
@@ -91,7 +91,7 @@ flowchart TD
 | **Visual Analytics & Maps** | Custom SVG Donut/Pie charts + offline Natural Earth World Choropleth map (`d3-geo`, `topojson-client`, `world-atlas`) |
 | **Reference Valuation** | Direct Discogs API (`CORS: *`, BYOK Personal Access Token, condition-graded `price_suggestions` + `marketplace/stats` fallback, optional custom proxy URL) |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`13` suites / `50` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`14` suites / `53` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 

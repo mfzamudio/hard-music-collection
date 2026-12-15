@@ -238,7 +238,7 @@
   },
   "settings": {
     "title": "Ajustes",
-    "languageTitle": "Idioma / Language",
+    "languageTitle": "Idioma / Language / Langue",
     "languageDesc": "Cambia el idioma de la interfaz al instante.",
     "driveTitle": "Sincronización con Google Drive",
     "driveDesc": "Sincroniza tu inventario en un solo archivo hard-music-collection.json en tu Google Drive usando el permiso restringido drive.file.",

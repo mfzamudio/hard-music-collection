@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 2.0 (Production v2.0.0 — Automated Discogs Reference Valuation, Visual Analytics, Theme Switcher & Resilient Scanning)
+- **Document Version:** 2.1 (Production v2.1.0 — Multilingual EN/ES/FR, Automated Discogs Valuation, Visual Analytics & Resilient Scanning)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)
-- **App UI Languages:** English (`EN`) and Spanish (`ES`) with runtime toggle
+- **App UI Languages:** English (`EN`), Spanish (`ES`), and French (`FR`) with runtime switcher
 - **Documentation & Codebase Language:** English
 
 ---

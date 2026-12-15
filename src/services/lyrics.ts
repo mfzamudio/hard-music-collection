@@ -215,10 +215,10 @@ export function buildExternalLyricsSearchUrl(artist: string, trackTitle: string)
 
 /**
  * Normalizes a raw side/disc caption into clean display formatting matching the physical release:
- * - Vinyl (single LP, <=2 sides): Side A / Side B (ES: Lado A / Lado B)
- * - Vinyl (multi-disc / 2xLP / Box Set / 3+ sides): Side 1 / Side 2 / Side 3 / Side 4 (ES: Lado 1...)
+ * - Vinyl (single LP, <=2 sides): Side A / Side B (ES: Lado A / Lado B, FR: Face A / Face B)
+ * - Vinyl (multi-disc / 2xLP / Box Set / 3+ sides): Side 1 / Side 2 / Side 3 / Side 4 (ES: Lado 1..., FR: Face 1...)
  * - Preserves explicit custom labels when defined on the release (e.g., "Side C", "Side 3").
- * - CD: Disc 1 / Disc 2 (ES: Disco 1 / Disco 2).
+ * - CD: Disc 1 / Disc 2 (ES: Disco 1 / Disco 2, FR: Disque 1 / Disque 2).
  */
 export function formatTrackGroupLabel(
   discNumber: number,
@@ -227,33 +227,35 @@ export function formatTrackGroupLabel(
     totalGroups: number;
     subFormat?: string;
     explicitLabel?: string;
-    lang: 'en' | 'es';
+    lang: 'en' | 'es' | 'fr';
   },
 ): string {
   const { format, totalGroups, subFormat, explicitLabel, lang } = options;
 
   if (format === 'cd') {
-    return lang === 'es' ? `Disco ${discNumber}` : `Disc ${discNumber}`;
+    if (lang === 'es') return `Disco ${discNumber}`;
+    if (lang === 'fr') return `Disque ${discNumber}`;
+    return `Disc ${discNumber}`;
   }
 
-  const sideWord = lang === 'es' ? 'Lado' : 'Side';
+  const sideWord = lang === 'es' ? 'Lado' : lang === 'fr' ? 'Face' : 'Side';
   const isMultiDiscVinyl =
     totalGroups > 2 ||
     discNumber > 2 ||
     Boolean(subFormat && /(2xlp|3xlp|box\s*set|double)/i.test(subFormat));
 
-  // If the release explicitly defines a label (e.g. "Side A", "Side 1", "Side one", "Side C")
+  // If the release explicitly defines a label (e.g. "Side A", "Side 1", "Side one", "Face A")
   if (explicitLabel?.trim()) {
     const raw = explicitLabel.trim();
 
-    // Explicit letter side: Side A / Side B / Side C / Side D / Lado A...
-    const letterMatch = raw.match(/^(?:side|lado|cara)\s*([a-h])\b/i);
+    // Explicit letter side: Side A / Side B / Lado A / Face A...
+    const letterMatch = raw.match(/^(?:side|lado|cara|face)\s*([a-h])\b/i);
     if (letterMatch) {
       return `${sideWord} ${letterMatch[1].toUpperCase()}`;
     }
 
-    // Explicit numeric side: Side 1 / Side 2 / Side 3 / Side 4...
-    const numMatch = raw.match(/^(?:side|lado|cara)\s*(\d+)\b/i);
+    // Explicit numeric side: Side 1 / Side 2 / Face 1...
+    const numMatch = raw.match(/^(?:side|lado|cara|face)\s*(\d+)\b/i);
     if (numMatch) {
       const n = Number.parseInt(numMatch[1], 10);
       if (!isMultiDiscVinyl && n >= 1 && n <= 2) {
@@ -262,20 +264,26 @@ export function formatTrackGroupLabel(
       return `${sideWord} ${n}`;
     }
 
-    // Word-form Wikipedia captions: "Side one" / "Side two" / "Side three" / "Side four"
+    // Word-form Wikipedia captions: "Side one" / "Side two" / "Face un"...
     const wordMap: Record<string, number> = {
       one: 1,
       uno: 1,
+      un: 1,
       two: 2,
       dos: 2,
+      deux: 2,
       three: 3,
       tres: 3,
+      trois: 3,
       four: 4,
       cuatro: 4,
+      quatre: 4,
       five: 5,
       six: 6,
     };
-    const wordMatch = raw.match(/^(?:side|lado|cara)\s+(one|two|three|four|five|six|uno|dos|tres|cuatro)\b/i);
+    const wordMatch = raw.match(
+      /^(?:side|lado|cara|face)\s+(one|two|three|four|five|six|uno|dos|tres|cuatro|un|deux|trois|quatre)\b/i,
+    );
     if (wordMatch) {
       const n = wordMap[wordMatch[1].toLowerCase()];
       if (n) {

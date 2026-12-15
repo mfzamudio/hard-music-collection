@@ -238,7 +238,7 @@
   },
   "settings": {
     "title": "Settings",
-    "languageTitle": "Language / Idioma",
+    "languageTitle": "Language / Idioma / Langue",
     "languageDesc": "Switch interface language instantly.",
     "driveTitle": "Google Drive Cloud Sync",
     "driveDesc": "Syncs your inventory to a single hard-music-collection.json file in your Google Drive using the restricted drive.file scope.",

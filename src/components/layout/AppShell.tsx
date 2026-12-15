@@ -311,19 +311,19 @@ export function AppShell({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['en', 'es'] as const).map((code) => (
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['en', 'es', 'fr'] as const).map((code) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => setLang(code)}
-                    className={`rounded-xl border py-1.5 text-xs font-semibold transition ${
+                    className={`rounded-xl border py-1.5 text-[11px] font-semibold transition ${
                       lang === code
                         ? 'border-amber-500 bg-amber-500/20 text-amber-300'
                         : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    {code === 'en' ? 'English' : 'Español'}
+                    {code === 'en' ? 'English' : code === 'es' ? 'Español' : 'Français'}
                   </button>
                 ))}
               </div>

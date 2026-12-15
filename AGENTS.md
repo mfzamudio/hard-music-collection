@@ -12,7 +12,7 @@ This file preserves verified architectural decisions, live production details, a
 - **Owner:** Mario Zamudio (`mzamudio@gmail.com`, GitHub `mfzamudio`)
 - **Language Policy:**
   - All codebase, comments, commit messages, tests, and `.md` documentation MUST be in **English**.
-  - App UI MUST maintain full **English (`en.json`) and Spanish (`es.json`)** parity with the runtime toggle.
+  - App UI MUST maintain full **English (`en.json`), Spanish (`es.json`), and French (`fr.json`)** parity with the runtime switcher (`tests/i18nParity.test.tsx` enforces 100% key parity).
   - Chat interaction with Mario is in **Spanish** (unless he switches to English).
 
 ---
@@ -75,7 +75,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 13 test files / 50 tests)
+npm run test    # Vitest suite (currently 14 test files / 53 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -93,12 +93,14 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/v110NavigationTheme.test.tsx` — Theme mode resolution/cycling (`dark`/`light`/`system`), top-left hamburger drawer navigation to About, 5-icon bottom bar preservation, and About/Feedback links.
 - `tests/v111VisualStats.test.tsx` — DonutChart slice grouping & SVG arcs, uncapped `allCountries` analytics, ISO numeric→alpha-2 world map projection, and interactive StatsPage charts/map.
 - `tests/discogsPricing.test.tsx` — Discogs Goldmine price suggestion normalization/condition selection, release search scoring, `price_suggestions`→`lowest_price` fallback, `ItemForm` live grade recalculation & manual override, and JSON backup round-trip.
+- `tests/i18nParity.test.tsx` — 100% recursive key parity across `en.json`/`es.json`/`fr.json`, `EN`→`ES`→`FR` switcher, and French vinyl (`Face A`/`Face B`) & CD (`Disque`) labels.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v2.0.0` (`package.json`) — Automated Discogs Reference Valuation + Full Visual Analytics & Mobile UX Suite at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v2.1.0` (`package.json`) — Trilingual (`EN`/`ES`/`FR`) + Automated Discogs Reference Valuation + Full Visual Analytics & Mobile UX Suite at `https://mzamudio.com/hard-music-collection/`.
+  - **Trilingual UI (`EN` / `ES` / `FR`)**: full French dictionary (`fr.json`), browser auto-detection, header cycle (`EN`→`ES`→`FR`), 3-way selector in Settings & drawer, French vinyl sides (`Face A`/`Face B`, `Face 1–4`, `Disque 1`), and French localized world map countries.
   - **Automated Reference Valuation (`discogsPricing.ts`)**: direct browser Discogs API (BYOK PAT in Settings + Test Connection), auto-loading condition-graded reference prices on Barcode & AI Cover scans, dynamic recalculation on Goldmine grade tap, `lowest_price`/`num_for_sale`/`have & want` marketplace guide, 1-tap refresh in Detail modal, throttled batch valuation backfill in Stats, and optional manual override.
   - **Visual Analytics (`StatsPage`)**: interactive SVG **Pie / Donut charts** (Format, Genres, Condition, Stores) and an **offline Natural Earth World Choropleth Map** showing MusicBrainz artist origins across all countries (`allCountries`) with tap inspection & quick country chips.
   - **Top-left hamburger navigation drawer (`☰`)**, **About & Feedback page** (`mzamudio.com`, GitHub, GitHub Issues, `mailto:`), and **Dark / Daily (Light) / System theme switcher** next to language toggle (and in Settings/drawer).

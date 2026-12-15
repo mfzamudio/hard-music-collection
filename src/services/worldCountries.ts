@@ -182,7 +182,7 @@ export const ISO_NUMERIC_TO_ALPHA2: Record<string, string> = {
 /**
  * Resolves a human-readable localized country name from an ISO-3166-1 alpha-2 code.
  */
-export function formatCountryName(iso2: string, lang: 'en' | 'es', fallbackName?: string): string {
+export function formatCountryName(iso2: string, lang: 'en' | 'es' | 'fr', fallbackName?: string): string {
   const code = iso2.trim().toUpperCase();
   if (!code) return fallbackName || '';
   try {

@@ -71,7 +71,7 @@ const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
 
 interface WorldChoroplethMapProps {
   countries: RankedBucket[];
-  lang: 'en' | 'es';
+  lang: 'en' | 'es' | 'fr';
   ariaLabel: string;
   emptyText: string;
   tapHintText: string;

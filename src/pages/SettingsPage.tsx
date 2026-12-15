@@ -228,8 +228,8 @@ export function SettingsPage({
           <span>{t('settings.languageTitle')}</span>
         </div>
         <p className="text-xs text-zinc-400">{t('settings.languageDesc')}</p>
-        <div className="grid grid-cols-2 gap-2">
-          {(['en', 'es'] as const).map((code) => (
+        <div className="grid grid-cols-3 gap-2">
+          {(['en', 'es', 'fr'] as const).map((code) => (
             <button
               key={code}
               type="button"
@@ -237,10 +237,10 @@ export function SettingsPage({
               className={`rounded-xl border py-2 text-xs font-bold transition ${
                 lang === code
                   ? 'border-amber-500 bg-amber-500/20 text-amber-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              {code === 'en' ? 'English (EN)' : 'Español (ES)'}
+              {code === 'en' ? 'English (EN)' : code === 'es' ? 'Español (ES)' : 'Français (FR)'}
             </button>
           ))}
         </div>
