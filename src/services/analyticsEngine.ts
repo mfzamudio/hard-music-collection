@@ -34,6 +34,7 @@ export interface CollectionAnalyticsSummary {
   topArtists: ArtistBucket[];
   decades: RankedBucket[];
   countries: RankedBucket[];
+  allCountries: RankedBucket[];
   conditions: RankedBucket[];
   stores: RankedBucket[];
   monthlyAcquisitions: RankedBucket[];
@@ -304,6 +305,7 @@ export function computeCollectionAnalytics(items: CollectionItem[]): CollectionA
     topArtists,
     decades,
     countries: toRankedBuckets(countryCounts, Math.max(enrichedCount, 1), 10),
+    allCountries: toRankedBuckets(countryCounts, Math.max(enrichedCount, 1)),
     conditions,
     stores: canonicalMapToBuckets(storeMap, totalItems, 8),
     monthlyAcquisitions,

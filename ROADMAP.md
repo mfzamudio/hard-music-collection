@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v1.10.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v1.11.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -20,10 +20,10 @@ This roadmap tracks planned enhancements after the live **v1.10.0** release (`ht
 
 ---
 
-## v1.11 — Visual Analytics (Pie/Donut Charts & World Map)
+## v1.11 — Visual Analytics (Pie/Donut Charts & World Map) (Shipped in v1.11.0)
 
-- [ ] **Interactive SVG Pie / Donut Charts:** Add zero-bloat, theme-aware interactive donut charts in `StatsPage` for **Format Split (Vinyl vs. CD)**, **Top Genres**, and **Condition / Store** breakdowns.
-- [ ] **Offline World Choropleth Map (Artist Origin):** Expose the full (uncapped) `artistCountry` distribution from `analyticsEngine.ts` and render an offline SVG world map highlighting artist origins enriched via MusicBrainz, with tap tooltips and a 1-tap enrichment CTA when data is missing.
+- [x] **Interactive SVG Pie / Donut Charts:** Add zero-bloat, theme-aware interactive donut charts in `StatsPage` for **Format Split (Vinyl vs. CD)**, **Top Genres**, and **Condition / Store** breakdowns.
+- [x] **Offline World Choropleth Map (Artist Origin):** Expose the full (uncapped) `artistCountry` distribution from `analyticsEngine.ts` and render an offline SVG world map highlighting artist origins enriched via MusicBrainz, with tap tooltips and a 1-tap enrichment CTA when data is missing.
 
 ---
 

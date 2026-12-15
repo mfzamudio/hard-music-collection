@@ -293,6 +293,16 @@
     "exportDesc": "Download a denormalized dataset with engineered columns (decade, conditionRank, estimatedROI, artistCountry, globalTags) ready for Python/Pandas, DuckDB, BigQuery, or Power BI.",
     "exportCsv": "Analytics CSV",
     "exportNdjson": "NDJSON (JSON Lines)",
-    "unknown": "Unknown"
+    "unknown": "Unknown",
+    "donutTitle": "Collection Breakdown",
+    "donutFormat": "Format",
+    "donutGenres": "Genres",
+    "donutConditions": "Condition",
+    "donutStores": "Stores",
+    "donutEmpty": "No data recorded for this breakdown yet.",
+    "otherSlice": "Other",
+    "worldMapTitle": "World map of artist origins",
+    "mapTapHint": "Tap a country to inspect",
+    "countriesUnit": "countries"
   }
 }

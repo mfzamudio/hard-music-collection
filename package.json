@@ -1,7 +1,7 @@
 {
   "name": "hard-music-collection",
   "private": true,
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Offline-first Android PWA for managing Vinyl and CD collections with camera barcode scanning, Gemini AI cover recognition, duplicate detection, and Google Drive sync.",
   "type": "module",
   "scripts": {
@@ -15,11 +15,14 @@
   "dependencies": {
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
+    "d3-geo": "^3.1.2",
     "dexie": "^4.0.11",
     "dexie-react-hooks": "^1.1.7",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

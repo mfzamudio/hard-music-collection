@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
           manualChunks: {
             zxing: ['@zxing/browser', '@zxing/library'],
             dexie: ['dexie', 'dexie-react-hooks'],
+            geo: ['d3-geo', 'topojson-client', 'world-atlas/countries-110m.json'],
             react: ['react', 'react-dom'],
           },
         },

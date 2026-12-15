@@ -293,6 +293,16 @@
     "exportDesc": "Descarga un dataset normalizado con columnas derivadas (decade, conditionRank, estimatedROI, artistCountry, globalTags) listo para Python/Pandas, DuckDB, BigQuery o Power BI.",
     "exportCsv": "CSV Analítico",
     "exportNdjson": "NDJSON (JSON Lines)",
-    "unknown": "Sin dato"
+    "unknown": "Sin dato",
+    "donutTitle": "Distribución Visual",
+    "donutFormat": "Formato",
+    "donutGenres": "Géneros",
+    "donutConditions": "Estado",
+    "donutStores": "Tiendas",
+    "donutEmpty": "Aún no hay datos registrados para esta categoría.",
+    "otherSlice": "Otros",
+    "worldMapTitle": "Mapa mundial de origen de artistas",
+    "mapTapHint": "Toca un país para ver el detalle",
+    "countriesUnit": "países"
   }
 }

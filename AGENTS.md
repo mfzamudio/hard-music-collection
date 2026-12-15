@@ -28,7 +28,7 @@ This file preserves verified architectural decisions, live production details, a
 | **Gemini Vision (BYOK)** | `src/services/geminiVision.ts` | API key stored strictly in device `localStorage` (`hmc_gemini_api_key`), never committed or synced. Default model: **`gemini-3.5-flash-lite`**. Model ID MUST remain editable in Settings and sanitized via `normalizeGeminiModelId` (strips `models/` prefix). |
 | **Album Metadata, Covers, Tracklists & Lyrics** | `src/services/wikipedia.ts`, `src/services/coverArt.ts`, `src/services/musicBrainz.ts`, `src/services/lyrics.ts`, `ItemDetailModal.tsx`, `CoverPickerModal.tsx`, `LyricsModal.tsx` | Primary for AI cover scans & tracklist lookups: **Wikipedia API (`en` → `es`, `origin=*`, `CORS: *`)** parsing `.infobox-image img` + `<table class="tracklist">` / `<ol>` (authentic original LP covers + `sideLabel` Side A/B & Side 1–4 tracks). Primary for UPC barcodes & fallback/gap-fill: **iTunes Search & Lookup API**. On-demand song lyrics on track tap via **LRCLIB** (`CORS: *`) + **lyrics.ovh** fallback. |
 | **Google Drive Sync** | `src/services/googleDriveSync.ts` | Client-side Google Identity Services (GIS) OAuth 2.0 + Drive API v3 using restricted scope `https://www.googleapis.com/auth/drive.file` on `hard-music-collection.json`. Deterministic Last-Write-Wins merge (`mergeCollections`) by `id` + `updatedAt` + `deletedAt`. |
-| **Analytics & Global Data** | `src/services/analyticsEngine.ts`, `src/services/globalEnrichment.ts`, `src/pages/StatsPage.tsx` | Transparent KPIs with explicit sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`), MusicBrainz artist enrichment (`1.1s` throttle, deduplicated by unique artist), and 30-column Analytics CSV (UTF-8 BOM) + NDJSON exports. |
+| **Analytics & Global Data** | `src/services/analyticsEngine.ts`, `src/services/globalEnrichment.ts`, `src/services/worldCountries.ts`, `src/components/stats/DonutChart.tsx`, `src/components/stats/WorldChoroplethMap.tsx`, `src/pages/StatsPage.tsx` | Transparent KPIs with explicit sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`), interactive SVG Donut charts (Format/Genres/Condition/Stores), offline Natural Earth SVG World Choropleth map (`world-atlas` + `d3-geo` in dedicated `geo` chunk) over uncapped `allCountries`, MusicBrainz artist enrichment (`1.1s` throttle, deduplicated by unique artist), and 30-column Analytics CSV (UTF-8 BOM) + NDJSON exports. |
 | **Manual Backup** | `src/services/backupExport.ts` | Lossless JSON (`DriveSyncEnvelope`) and RFC-4180 CSV (UTF-8 BOM) export/import with `merge` and `replace` modes. Always preserve `tracklist` and global enrichment fields on import. |
 
 ---
@@ -71,7 +71,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 11 test files / 42 tests)
+npm run test    # Vitest suite (currently 12 test files / 45 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -87,12 +87,14 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/v19Ui.test.tsx` — Gemini capacity error detection, CoverAIScanner same-photo retry without retaking/recompressing, promoted ItemForm quick-entry fields, CollectionPage 2-column grid default & Grid/List persistence.
 - `tests/barcodeScanner.test.tsx` — Combined camera constraint preservation (`focusMode` + `zoom` + `torch`), center ROI crop bounds, BarcodeDetector format filtering, and manual barcode entry fallback.
 - `tests/v110NavigationTheme.test.tsx` — Theme mode resolution/cycling (`dark`/`light`/`system`), top-left hamburger drawer navigation to About, 5-icon bottom bar preservation, and About/Feedback links.
+- `tests/v111VisualStats.test.tsx` — DonutChart slice grouping & SVG arcs, uncapped `allCountries` analytics, ISO numeric→alpha-2 world map projection, and interactive StatsPage charts/map.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v1.10.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v1.11.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+  - **Visual Analytics (`StatsPage`)**: interactive SVG **Pie / Donut charts** (Format, Genres, Condition, Stores) and an **offline Natural Earth World Choropleth Map** showing MusicBrainz artist origins across all countries (`allCountries`) with tap inspection & quick country chips.
   - **Top-left hamburger navigation drawer (`☰`)**, **About & Feedback page** (`mzamudio.com`, GitHub, GitHub Issues, `mailto:`), and **Dark / Daily (Light) / System theme switcher** next to language toggle (and in Settings/drawer).
   - `1080p` barcode scanning with combined AF+zoom+torch constraints, debounced AF re-lock on zoom, multi-lens switcher, hybrid `BarcodeDetector` + ZXing `TRY_HARDER` center-ROI decoding, and manual barcode entry fallback (iTunes UPC + MusicBrainz fallback).
   - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, live duplicate alerts, and **1-tap retry of the same captured photo** (for both cover & tracklist AI scans) on transient Gemini capacity errors.
@@ -102,4 +104,4 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
   - **AI photo tracklist extraction** (back cover / Side A & Side B vinyl labels with append-side support).
   - **On-demand song lyrics viewer** (`LRCLIB` + `lyrics.ovh` + web fallback).
   - Offline-first `IndexedDB` + Google Drive LWW cloud sync (`drive.file`), Analytics tab + 30-column BI CSV/NDJSON exports, EN/ES bilingual UI.
-- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) — start with remaining v1.x items (offline Workbox artwork caching, batch tracklist backfill, currency selector, wantlist, manual barcode entry) or v2.0 Discogs API pricing / v2.5 DuckDB-WASM SQL explorer.
+- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) — start with remaining v1.x items (offline Workbox artwork caching, batch tracklist backfill, currency selector, wantlist) or v2.0 Discogs API automated reference pricing / v2.5 DuckDB-WASM SQL explorer.

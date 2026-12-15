@@ -19,12 +19,13 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 
 **Hard Music Collection** solves these real-world constraints without paying for servers or managed databases:
 - **Zero-latency offline duplicate checks** backed by `IndexedDB` (Dexie.js).
-- **Dual camera capture:** hardware-accelerated barcode scanning (`BarcodeDetector` + `@zxing/browser` fallback) with `1080p` rear video, continuous autofocus, tap-to-refocus, hardware zoom controls (`1x / 2x / 3x` presets + slider for tiny barcodes), and flashlight toggle — plus **Gemini AI cover/label recognition (BYOK, `gemini-3.5-flash-lite` default)** supporting single or multi-record photos with a 1-by-1 import queue.
-- **Official cover art, Vinyl side tracklists & on-demand lyrics:** automatically queries **Wikipedia (`en` → `es`, `origin=*`)** first for authentic original LP covers and **Side A / Side B** (or multi-LP **Side 1–4**) tracklists, gap-fills with **iTunes Search & Lookup API** (and MusicBrainz fallback), offers a visual **Cover Picker** (Wikipedia + iTunes + direct URL + compressed physical photo) and **AI back-cover/label tracklist photo scanning**, and loads **song lyrics on tap** via **LRCLIB** + **lyrics.ovh** ($0, no API key).
+- **Dual camera capture:** hybrid barcode scanning (`BarcodeDetector` + `@zxing/browser` `TRY_HARDER` center-ROI co-decoder) with `1080p` rear video, combined autofocus+zoom+torch constraints (`1x–4x` presets + slider with auto AF re-lock), multi-lens switcher, flashlight toggle, and manual barcode typing fallback — plus **Gemini AI cover/label recognition (BYOK, `gemini-3.5-flash-lite` default)** supporting single or multi-record photos with a 1-by-1 import queue and **1-tap retry of the same photo** on transient API capacity errors.
+- **Crate-digging gallery & quick entry:** **2-column large cover gallery** on the Collection home (with persisted Grid/List toggle) and promoted quick-entry fields (**Purchase Price**, **Store**, **Media Condition**) immediately visible on the initial form.
+- **Official cover art, Vinyl side tracklists & on-demand lyrics:** automatically queries **Wikipedia (`en` → `es`, `origin=*`)** first for authentic original LP covers and **Side A / Side B** (or multi-LP **Side 1–4**) tracklists, gap-fills with **iTunes Search & Lookup API** (and MusicBrainz fallback), offers a visual **Cover Picker** (Wikipedia + iTunes + direct URL + compressed physical photo) and **AI back-cover/label tracklist photo scanning** (with same-photo retry), and loads **song lyrics on tap** via **LRCLIB** + **lyrics.ovh** ($0, no API key).
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
-- **Built-in Analytics & Global Data Enrichment:** visualizes local collection KPIs (formats, genres, top artists, decades, Goldmine conditions, thrift stores, estimated gain) alongside **MusicBrainz global metadata** (artist countries & community genre tags), and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
+- **Built-in Visual Analytics & Global Data Enrichment:** visualizes local collection KPIs with **interactive SVG Pie/Donut charts** (Format, Genres, Condition, Stores), an **offline Natural Earth World Choropleth Map** of MusicBrainz artist origins (`artistCountry`), decade/artist breakdowns, and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
 - **Instant Discogs treasure check:** 1-tap external Discogs search pre-filled with the scanned barcode, artist, album, and catalog number.
-- **Bilingual UI:** runtime **English / Spanish (`EN` / `ES`)** toggle.
+- **Mobile Navigation, Theme & Bilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, and runtime **English / Spanish (`EN` / `ES`)** toggle.
 
 ---
 
@@ -76,11 +77,12 @@ flowchart TD
 | **Styling & Icons** | Tailwind CSS v4, `lucide-react` |
 | **PWA / Offline** | `vite-plugin-pwa` (Workbox `autoUpdate`, Android standalone manifest) |
 | **Local Persistence** | `IndexedDB` via `Dexie.js` & `dexie-react-hooks` |
-| **Barcode Scanning** | Native `BarcodeDetector` API + `@zxing/browser` fallback (`1080p`, continuous AF, tap-to-refocus, hardware zoom `1x–5x`, torch) |
-| **AI Cover Recognition** | Gemini Vision REST API (`gemini-3.5-flash-lite` default, configurable model ID, supports `AQ.` & `AIza` keys) |
+| **Barcode Scanning** | Hybrid native `BarcodeDetector` API + `@zxing/browser` (`TRY_HARDER` center-ROI, `1080p`, combined AF+zoom `1x–4x`+torch constraints, lens switcher, manual fallback) |
+| **AI Cover Recognition** | Gemini Vision REST API (`gemini-3.5-flash-lite` default, configurable model ID, supports `AQ.` & `AIza` keys, 1-tap same-photo retry) |
 | **Album Metadata, Tracklists & Lyrics** | Wikipedia API (`en` → `es`, primary for LP covers & Side A/B / Side 1–4 tracklists) + iTunes Search & Lookup API (UPC barcode & gap-fill) + LRCLIB & lyrics.ovh (on-demand song lyrics, `CORS: *`) + MusicBrainz |
+| **Visual Analytics & Maps** | Custom SVG Donut/Pie charts + offline Natural Earth World Choropleth map (`d3-geo`, `topojson-client`, `world-atlas`) |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`8` suites / `31` tests), `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`12` suites / `45` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 
@@ -112,7 +114,7 @@ npm run preview
 
 ## Documentation
 
-- **[PRD.md](./PRD.md)** — Product Requirements Document (v1.5 / Production v1.8 scope, user flows, data schema, and verified API decisions).
+- **[PRD.md](./PRD.md)** — Product Requirements Document (v1.6 / Production v1.11 scope, user flows, data schema, and verified API decisions).
 - **[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md)** — Phased engineering architecture, module breakdown, and risk mitigations.
 - **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** — Step-by-step instructions to deploy to GitHub Pages, configure your free Google Drive OAuth Web Client ID, set up a Gemini API key, and install/update the PWA on Android.
 - **[ROADMAP.md](./ROADMAP.md)** — Planned post-v1 features (Discogs API pricing, Wantlist, DuckDB-WASM analytics, batch scanning, and multi-provider sync).

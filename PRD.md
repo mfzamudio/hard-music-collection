@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 1.5 (Production v1.8 — Added Barcode Camera Autofocus, Tap-to-Refocus & Hardware Zoom)
+- **Document Version:** 1.6 (Production v1.11 — Visual Analytics, Theme Switcher, Navigation Drawer, About Page & Resilient Scanning)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)

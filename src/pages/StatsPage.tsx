@@ -5,6 +5,7 @@ import {
   Download,
   Globe2,
   Loader2,
+  PieChart,
   Sparkles,
   Store,
   TrendingUp,
@@ -22,8 +23,11 @@ import {
   enrichCollectionWithMusicBrainz,
   type EnrichmentProgress,
 } from '../services/globalEnrichment';
+import { DonutChart, buildDonutSlices } from '../components/stats/DonutChart';
+import { WorldChoroplethMap } from '../components/stats/WorldChoroplethMap';
 
 type GenreView = 'combined' | 'local' | 'global';
+type DonutDimension = 'format' | 'genres' | 'conditions' | 'stores';
 
 interface StatsPageProps {
   items: CollectionItem[];
@@ -72,9 +76,10 @@ function HorizontalBarList({
 }
 
 export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPageProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
   const [genreView, setGenreView] = useState<GenreView>('combined');
+  const [donutDim, setDonutDim] = useState<DonutDimension>('format');
   const [enriching, setEnriching] = useState(false);
   const [progress, setProgress] = useState<EnrichmentProgress | null>(null);
 
@@ -96,6 +101,36 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
       : genreView === 'global'
         ? analytics.globalGenres
         : analytics.combinedGenres;
+
+  const donutSlices = useMemo(() => {
+    const otherLabel = t('stats.otherSlice');
+    if (donutDim === 'format') {
+      const formatBuckets: RankedBucket[] = [
+        {
+          label: t('collection.vinyl'),
+          count: analytics.vinylCount,
+          pct: analytics.vinylRatioPct,
+        },
+        {
+          label: t('collection.cd'),
+          count: analytics.cdCount,
+          pct: Math.round((100 - analytics.vinylRatioPct) * 10) / 10,
+        },
+      ];
+      return buildDonutSlices(formatBuckets, {
+        maxSlices: 2,
+        otherLabel,
+        palette: ['#f59e0b', '#38bdf8'],
+      });
+    }
+    if (donutDim === 'genres') {
+      return buildDonutSlices(analytics.combinedGenres, { maxSlices: 6, otherLabel });
+    }
+    if (donutDim === 'conditions') {
+      return buildDonutSlices(analytics.conditions, { maxSlices: 6, otherLabel });
+    }
+    return buildDonutSlices(analytics.stores, { maxSlices: 6, otherLabel });
+  }, [analytics, donutDim, t]);
 
   const handleEnrich = async (forceRefresh: boolean) => {
     if (!isOnline || enriching) return;
@@ -207,6 +242,45 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
           </p>
         </div>
       </div>
+
+      {/* Interactive Distribution Donut Chart */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <PieChart className="h-4 w-4 text-amber-400" />
+            <h3>{t('stats.donutTitle')}</h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 rounded-full bg-zinc-950 p-0.5 text-[11px]">
+            {(
+              [
+                { id: 'format', label: t('stats.donutFormat') },
+                { id: 'genres', label: t('stats.donutGenres') },
+                { id: 'conditions', label: t('stats.donutConditions') },
+                { id: 'stores', label: t('stats.donutStores') },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDonutDim(tab.id)}
+                className={`rounded-full px-2.5 py-1 font-semibold transition ${
+                  donutDim === tab.id ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <DonutChart
+          key={`${donutDim}-${formatFilter}`}
+          slices={donutSlices}
+          centerTotalLabel={t('stats.items')}
+          emptyText={t('stats.donutEmpty')}
+          ariaLabel={t('stats.donutTitle')}
+        />
+      </section>
 
       {/* Global Enrichment Card (MusicBrainz Open Data) */}
       <section className="rounded-3xl border border-violet-500/30 bg-violet-500/10 p-4 space-y-3">
@@ -360,17 +434,42 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
         </div>
       </section>
 
-      {/* Global Artist Countries */}
+      {/* Global Artist Countries + Offline World Choropleth Map */}
       <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
-          <Globe2 className="h-4 w-4 text-violet-400" />
-          <h3>{t('stats.countriesTitle')}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <Globe2 className="h-4 w-4 text-violet-400" />
+            <h3>{t('stats.countriesTitle')}</h3>
+          </div>
+          {analytics.allCountries.length > 0 && (
+            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-violet-300">
+              {analytics.allCountries.length} {t('stats.countriesUnit')}
+            </span>
+          )}
         </div>
-        <HorizontalBarList
-          rows={analytics.countries}
-          barColor="bg-violet-400"
+
+        <WorldChoroplethMap
+          countries={analytics.allCountries}
+          lang={lang}
+          ariaLabel={t('stats.worldMapTitle')}
           emptyText={t('stats.noGlobalYet')}
+          tapHintText={t('stats.mapTapHint')}
+          recordsWord={t('stats.items')}
+          countriesWord={t('stats.countriesUnit')}
+          canEnrich={isOnline && unenrichedCount > 0 && !enriching}
+          enrichButtonLabel={`${t('stats.enrichButton')} (${unenrichedCount})`}
+          onEnrichClick={() => void handleEnrich(false)}
         />
+
+        {analytics.countries.length > 0 && (
+          <div className="pt-1">
+            <HorizontalBarList
+              rows={analytics.countries}
+              barColor="bg-violet-400"
+              emptyText={t('stats.noGlobalYet')}
+            />
+          </div>
+        )}
       </section>
 
       {/* Condition & Stores Grid */}
