@@ -39,7 +39,7 @@ This roadmap tracks planned enhancements after the live **v1.9.0** release (`htt
 - [ ] **Batch Tracklist Backfill:** Extend the Collection/Stats backfill flow so records that already have covers can also batch-fetch missing tracklists in one tap.
 - [ ] **Configurable Currency Selector:** Support `USD`, `CAD`, `EUR`, `GBP`, and `COP` in Settings instead of defaulting to `USD`.
 - [ ] **Wantlist ("Grail Tracker"):** Add an `Owned` vs. `Wantlist` status so scanning a record on your Wantlist triggers a dedicated celebratory alert in-store.
-- [ ] **Manual Barcode Typing Fallback:** Allow typing a damaged/scratched barcode directly on the Scan screen if the camera cannot read a torn sticker.
+- [x] **Manual Barcode Typing Fallback (Shipped in v1.9.1):** Allow typing a damaged/scratched barcode directly on the Scan screen if the camera cannot read a torn sticker.
 
 ---
 

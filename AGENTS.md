@@ -59,7 +59,10 @@ This file preserves verified architectural decisions, live production details, a
 9. **Vinyl Side Discrimination (`Side A/B` vs. `Side 1–4` vs. CD `Disc 1/2`):**
    - Preserve `TrackItem.sideLabel` across Wikipedia `<table class="tracklist">`, Gemini AI tracklist photo extraction, and `backupExport.ts` JSON import/export. Single Vinyl LPs render `Side A`/`Side B` (`Lado A`/`Lado B`), multi-LP/2xLP/Box Sets render `Side 1`–`Side 4`, and multi-CDs render `Disc 1`/`Disc 2`.
 10. **PWA Auto-Updates Without Reinstall:**
-   - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit. On Android PWA, close from recent apps and reopen to activate a freshly downloaded Service Worker.
+    - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit. On Android PWA, close from recent apps and reopen to activate a freshly downloaded Service Worker.
+11. **Android Camera2 `applyConstraints` Replaces Active Constraints (Zoom Drops Autofocus!):**
+    - Calling `track.applyConstraints({ advanced: [{ zoom }] })` alone on Android Chrome drops `focusMode: 'continuous'` (and `torch`), leaving zoomed frames permanently out of focus.
+    - **Rule:** Always send combined constraints via `buildCombinedCameraConstraints` (`focusMode` + `zoom` + `torch`), trigger a debounced AF re-lock after zoom settles, check `BarcodeDetector.getSupportedFormats()`, and run hybrid decoding (center ROI crop + native `BarcodeDetector` + ZXing `TRY_HARDER` co-decoder + rear lens switcher).
 
 ---
 
@@ -68,7 +71,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 9 test files / 35 tests)
+npm run test    # Vitest suite (currently 10 test files / 39 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -82,13 +85,14 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/backupExport.test.ts` — Lossless JSON and UTF-8 BOM CSV round-trips.
 - `tests/analyticsEngine.test.ts` — Sample-sized KPIs/ROI, local vs. global genre aggregation, country stats, 30-column Analytics CSV/NDJSON exports.
 - `tests/v19Ui.test.tsx` — Gemini capacity error detection, CoverAIScanner same-photo retry without retaking/recompressing, promoted ItemForm quick-entry fields, CollectionPage 2-column grid default & Grid/List persistence.
+- `tests/barcodeScanner.test.tsx` — Combined camera constraint preservation (`focusMode` + `zoom` + `torch`), center ROI crop bounds, BarcodeDetector format filtering, and manual barcode entry fallback.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v1.9.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
-  - `1080p` barcode scanning with continuous autofocus, tap-to-refocus & hardware zoom (`1x`–`5x`, iTunes UPC + MusicBrainz fallback).
+- **Current Release:** `v1.9.1` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+  - `1080p` barcode scanning with combined AF+zoom+torch constraints, debounced AF re-lock on zoom, multi-lens switcher, hybrid `BarcodeDetector` + ZXing `TRY_HARDER` center-ROI decoding, and manual barcode entry fallback (iTunes UPC + MusicBrainz fallback).
   - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, live duplicate alerts, and **1-tap retry of the same captured photo** (for both cover & tracklist AI scans) on transient Gemini capacity errors.
   - **2-column large cover gallery** on Collection home (with persisted Grid/List view toggle) and **promoted quick-entry fields** (Purchase Price, Store Name, Media Condition) always visible on the initial `ItemForm`.
   - **Wikipedia-first (`en` → `es`)** authentic album cover & Vinyl **Side A / Side B** (or multi-LP **Side 1–4**) tracklist extraction (with iTunes gap-fill).
