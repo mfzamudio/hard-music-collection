@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { useCurrency } from '../currency';
 import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { findDuplicates } from '../services/duplicateDetector';
 import { lookupBarcodeMetadata } from '../services/musicBrainz';
@@ -44,6 +45,7 @@ interface ScanPageProps {
 
 export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPageProps) {
   const { t } = useI18n();
+  const { currency: preferredCurrency } = useCurrency();
   const [mode, setMode] = useState<ScanMode>('barcode');
   const [scannedValues, setScannedValues] = useState<ItemFormValues | null>(null);
   const [liveValues, setLiveValues] = useState<ItemFormValues | null>(null);
@@ -112,6 +114,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
                 catalogNumber: entry.catalogNumber,
                 format: fmt,
                 releaseYear: entry.releaseYear,
+                targetCurrency: preferredCurrency,
               })
             : Promise.resolve<DiscogsValuationResult | null>(null),
         ]);
@@ -155,7 +158,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
         }
       }
     },
-    [isOnline, t],
+    [isOnline, preferredCurrency, t],
   );
 
   const resetScanner = () => {
@@ -192,7 +195,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
       const [metaSettled, discogsSettled] = await Promise.allSettled([
         lookupBarcodeMetadata(barcode),
         isDiscogsConfigured()
-          ? fetchDiscogsReferencePrice({ barcode })
+          ? fetchDiscogsReferencePrice({ barcode, targetCurrency: preferredCurrency })
           : Promise.resolve<DiscogsValuationResult | null>(null),
       ]);
       if (lookupSeqRef.current !== seq) return;
@@ -208,6 +211,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
             catalogNumber: meta.catalogNumber,
             format: meta.format,
             releaseYear: meta.releaseYear,
+            targetCurrency: preferredCurrency,
           });
         } catch {
           // Keep barcode metadata even if Discogs lookup fails
@@ -231,7 +235,7 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
           estimatedValue:
             valuation?.estimatedValue !== undefined ? String(valuation.estimatedValue) : '',
           priceSource: valuation?.priceSource,
-          priceCurrency: valuation?.priceCurrency ?? 'USD',
+          priceCurrency: valuation?.priceCurrency ?? preferredCurrency,
           priceFetchedAt: valuation?.priceFetchedAt,
           discogsReleaseId: valuation?.discogsReleaseId,
           discogsUrl: valuation?.discogsUrl,

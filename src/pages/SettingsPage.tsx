@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronRight,
   Cloud,
+  Coins,
   DollarSign,
   Download,
   ExternalLink,
@@ -22,13 +23,22 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useTheme } from '../theme';
+import { useCurrency } from '../currency';
 import { APP_VERSION } from '../appMeta';
-import type { SyncStatus } from '../types/collection';
+import type { CollectionItem, SyncStatus } from '../types/collection';
 import {
   clearAllLocalItems,
   getLastManualBackupAt,
   getLastSyncedAt,
+  relabelExistingPurchaseCurrencies,
 } from '../db/repository';
+import {
+  QUICK_CURRENCIES,
+  SUPPORTED_CURRENCIES,
+  getExchangeRate,
+  normalizeCurrencyCode,
+  type CurrencyCode,
+} from '../services/currency';
 import {
   disconnectGoogleDrive,
   getGoogleClientId,
@@ -59,6 +69,7 @@ import {
 import { isHapticsEnabled, setHapticsEnabled } from '../components/scanner/BarcodeScanner';
 
 interface SettingsPageProps {
+  items?: CollectionItem[];
   syncStatus: SyncStatus;
   syncError: string | null;
   onDriveSync: (interactive: boolean) => Promise<void>;
@@ -69,6 +80,7 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({
+  items = [],
   syncStatus,
   syncError,
   onDriveSync,
@@ -79,7 +91,36 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const { lang, setLang, t } = useI18n();
   const { themeMode, setThemeMode } = useTheme();
+  const { currency, setCurrency, fxRates, fxLoading, refreshFxRates } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [relabelingCurrency, setRelabelingCurrency] = useState(false);
+
+  const mismatchedCurrencyCount = useMemo(
+    () =>
+      items.filter(
+        (i) => !i.deletedAt && normalizeCurrencyCode(i.currency, 'USD') !== currency,
+      ).length,
+    [items, currency],
+  );
+
+  const usdToPreferredRate = useMemo(
+    () => getExchangeRate('USD', currency, fxRates),
+    [currency, fxRates],
+  );
+
+  const handleRelabelExistingCurrencies = async () => {
+    if (relabelingCurrency || mismatchedCurrencyCount === 0) return;
+    setRelabelingCurrency(true);
+    try {
+      const updated = await relabelExistingPurchaseCurrencies(currency);
+      if (updated > 0) {
+        onDataMutated();
+        onToast(`${t('settings.currencyRelabelDone')}: ${updated} → ${currency}`);
+      }
+    } finally {
+      setRelabelingCurrency(false);
+    }
+  };
 
   const [driveClientId, setDriveClientIdState] = useState(getGoogleClientId);
   const [driveLinked, setDriveLinked] = useState(isDriveLinked);
@@ -278,6 +319,82 @@ export function SettingsPage({
         </div>
       </section>
 
+      {/* Currency / Multi-Currency */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <Coins className="h-4 w-4 text-emerald-400" />
+            <span>{t('settings.currencyTitle')}</span>
+          </div>
+          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
+            {currency}
+          </span>
+        </div>
+        <p className="text-xs text-zinc-400">{t('settings.currencyDesc')}</p>
+
+        <div className="grid grid-cols-5 gap-1.5">
+          {QUICK_CURRENCIES.map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setCurrency(code)}
+              className={`rounded-xl border py-2 text-xs font-bold transition ${
+                currency === code
+                  ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={t('settings.currencyLabel')}
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+          >
+            {SUPPORTED_CURRENCIES.map((meta) => (
+              <option key={meta.code} value={meta.code}>
+                {meta.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={fxLoading}
+            onClick={() => void refreshFxRates(true)}
+            title={t('settings.currencyRefreshFx')}
+            className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${fxLoading ? 'animate-spin' : ''}`} />
+            FX
+          </button>
+        </div>
+
+        {currency !== 'USD' && usdToPreferredRate !== null && fxRates && (
+          <p className="text-[11px] font-mono text-zinc-400">
+            1 USD = {usdToPreferredRate} {currency} · ECB ({fxRates.date})
+          </p>
+        )}
+
+        {mismatchedCurrencyCount > 0 && (
+          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 space-y-2">
+            <p className="text-[11px] text-amber-200">{t('settings.currencyRelabelHint')}</p>
+            <button
+              type="button"
+              disabled={relabelingCurrency}
+              onClick={() => void handleRelabelExistingCurrencies()}
+              className="w-full rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
+            >
+              {t('settings.currencyRelabelBtn')} ({mismatchedCurrencyCount} → {currency})
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* Google Drive Cloud Sync */}
       <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -441,6 +558,19 @@ export function SettingsPage({
           </a>
         </div>
         <p className="text-xs text-zinc-400">{t('settings.discogsDesc')}</p>
+
+        <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[11px] text-sky-200/90 space-y-1">
+          <p>{t('settings.discogsSellerTip')}</p>
+          <a
+            href="https://www.discogs.com/settings/seller"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-sky-300 underline"
+          >
+            {t('settings.discogsSellerLink')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
 
         <div className="space-y-2.5">
           <div>

@@ -31,6 +31,8 @@ const CSV_HEADERS = [
   'purchasePrice',
   'currency',
   'estimatedValue',
+  'priceCurrency',
+  'priceSource',
   'isTreasure',
   'storeName',
   'notes',
@@ -160,6 +162,7 @@ function hydrateImportedItem(raw: Record<string, unknown>): CollectionItem | nul
       currency: raw.currency ? String(raw.currency) : 'USD',
       estimatedValue: Number.isFinite(estVal) ? estVal : undefined,
       priceSource:
+        raw.priceSource === 'discogs_median' ||
         raw.priceSource === 'discogs_suggested' ||
         raw.priceSource === 'discogs_lowest' ||
         raw.priceSource === 'manual'

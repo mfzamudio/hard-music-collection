@@ -1,6 +1,13 @@
 import { db, type HardMusicDatabase } from './database';
 import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { normalizeBarcode, normalizeCatalogNumber, normalizeText } from '../services/normalize';
+import {
+  convertCurrency,
+  getPreferredCurrency,
+  normalizeCurrencyCode,
+  type CurrencyCode,
+  type FxRatesSnapshot,
+} from '../services/currency';
 
 const PENDING_SYNC_KEY = 'hmc_pending_sync';
 const LAST_SYNCED_KEY = 'hmc_last_synced_at';
@@ -33,7 +40,7 @@ export function prepareItemFields(
     storeName: draft.storeName?.trim() || undefined,
     notes: draft.notes?.trim() || undefined,
     subFormat: draft.subFormat?.trim() || undefined,
-    currency: draft.currency || 'USD',
+    currency: normalizeCurrencyCode(draft.currency, getPreferredCurrency()),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     deletedAt: undefined,
@@ -159,6 +166,37 @@ export async function clearAllLocalItems(database: HardMusicDatabase = db): Prom
   markPendingSync(false);
 }
 
+/**
+ * Safely re-labels the `currency` tag on existing active records without changing their numeric
+ * `purchasePrice` values — useful when records were entered in CAD (or another local currency)
+ * before multi-currency selection was introduced.
+ */
+export async function relabelExistingPurchaseCurrencies(
+  targetCurrency: CurrencyCode,
+  database: HardMusicDatabase = db,
+): Promise<number> {
+  const all = await database.items.toArray();
+  const now = new Date().toISOString();
+  const toUpdate: CollectionItem[] = [];
+
+  for (const item of all) {
+    if (item.deletedAt) continue;
+    const current = normalizeCurrencyCode(item.currency, 'USD');
+    if (current !== targetCurrency) {
+      toUpdate.push({
+        ...item,
+        currency: targetCurrency,
+        updatedAt: now,
+      });
+    }
+  }
+
+  if (toUpdate.length === 0) return 0;
+  await database.items.bulkPut(toUpdate);
+  markPendingSync(true);
+  return toUpdate.length;
+}
+
 export interface CollectionStats {
   total: number;
   vinyls: number;
@@ -167,11 +205,16 @@ export interface CollectionStats {
   totalSpent: number;
 }
 
-export function computeStats(items: CollectionItem[]): CollectionStats {
+export function computeStats(
+  items: CollectionItem[],
+  options?: { displayCurrency?: CurrencyCode; fxRates?: FxRatesSnapshot | null },
+): CollectionStats {
   let vinyls = 0;
   let cds = 0;
   let treasures = 0;
   let totalSpent = 0;
+  const targetCurrency = options?.displayCurrency;
+  const fxRates = options?.fxRates;
 
   for (const item of items) {
     if (item.deletedAt) continue;
@@ -179,7 +222,17 @@ export function computeStats(items: CollectionItem[]): CollectionStats {
     if (item.format === 'cd') cds++;
     if (item.isTreasure) treasures++;
     if (typeof item.purchasePrice === 'number' && !Number.isNaN(item.purchasePrice)) {
-      totalSpent += item.purchasePrice;
+      if (targetCurrency) {
+        const conv = convertCurrency(
+          item.purchasePrice,
+          item.currency || 'USD',
+          targetCurrency,
+          fxRates,
+        );
+        totalSpent += conv.value;
+      } else {
+        totalSpent += item.purchasePrice;
+      }
     }
   }
 

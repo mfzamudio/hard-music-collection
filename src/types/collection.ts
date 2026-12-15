@@ -4,7 +4,7 @@ export type MediaCondition = 'M' | 'NM' | 'VG+' | 'VG' | 'G+' | 'G' | 'F' | 'P';
 
 export type ItemSource = 'barcode' | 'ai_cover' | 'manual' | 'import';
 
-export type PriceSource = 'discogs_suggested' | 'discogs_lowest' | 'manual';
+export type PriceSource = 'discogs_median' | 'discogs_suggested' | 'discogs_lowest' | 'manual';
 
 export const GOLDMINE_CONDITIONS: MediaCondition[] = ['M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P'];
 

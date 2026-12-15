@@ -220,6 +220,7 @@ export function App() {
 
       {activeTab === 'settings' && (
         <SettingsPage
+          items={items}
           syncStatus={syncStatus}
           syncError={syncError}
           onDriveSync={performSync}

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { useCurrency } from '../../currency';
 import {
   CD_SUBFORMATS,
   GOLDMINE_CONDITIONS,
@@ -23,6 +24,13 @@ import {
   type PriceSource,
   type TrackItem,
 } from '../../types/collection';
+import {
+  SUPPORTED_CURRENCIES,
+  formatMoney,
+  getPreferredCurrency,
+  normalizeCurrencyCode,
+  type CurrencyCode,
+} from '../../services/currency';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import {
   fetchDiscogsReferencePrice,
@@ -46,6 +54,7 @@ export interface ItemFormValues {
   mediaCondition: MediaCondition | '';
   sleeveCondition: MediaCondition | '';
   purchasePrice: string;
+  currency: CurrencyCode;
   estimatedValue: string;
   priceSource?: PriceSource;
   priceCurrency?: string;
@@ -64,6 +73,7 @@ export interface ItemFormValues {
 }
 
 export function createEmptyFormValues(partial?: Partial<ItemFormValues>): ItemFormValues {
+  const defaultCurr = getPreferredCurrency();
   return {
     artist: '',
     title: '',
@@ -79,9 +89,10 @@ export function createEmptyFormValues(partial?: Partial<ItemFormValues>): ItemFo
     mediaCondition: '',
     sleeveCondition: '',
     purchasePrice: '',
+    currency: defaultCurr,
     estimatedValue: '',
     priceSource: undefined,
-    priceCurrency: 'USD',
+    priceCurrency: defaultCurr,
     priceFetchedAt: undefined,
     discogsReleaseId: undefined,
     discogsUrl: undefined,
@@ -120,6 +131,7 @@ export function ItemForm({
   expandDetailsByDefault = false,
 }: ItemFormProps) {
   const { t } = useI18n();
+  const { currency: preferredCurrency } = useCurrency();
   const [values, setValues] = useState<ItemFormValues>(initialValues);
   const [showMore, setShowMore] = useState(expandDetailsByDefault);
   const [error, setError] = useState<string | null>(null);
@@ -147,14 +159,13 @@ export function ItemForm({
         prev.priceSuggestions &&
         prev.priceSource !== 'manual'
       ) {
-        const picked = pickSuggestedPriceForCondition(
-          prev.priceSuggestions,
-          val as MediaCondition | '',
-        );
+        const gradeVal = val as MediaCondition | '';
+        const picked = pickSuggestedPriceForCondition(prev.priceSuggestions, gradeVal);
         if (picked) {
           next.estimatedValue = String(picked.value);
           next.priceCurrency = picked.currency;
-          next.priceSource = 'discogs_suggested';
+          next.priceSource =
+            gradeVal && prev.priceSuggestions[gradeVal] ? 'discogs_suggested' : 'discogs_median';
         }
       }
       if (key === 'estimatedValue') {
@@ -198,6 +209,7 @@ export function ItemForm({
         format: values.format,
         releaseYear: parsedYear && Number.isFinite(parsedYear) ? parsedYear : undefined,
         mediaCondition: values.mediaCondition,
+        targetCurrency: preferredCurrency,
       });
 
       if (!result) {
@@ -227,6 +239,8 @@ export function ItemForm({
       setManualOverrideOpen(false);
       if (result.estimatedValue === undefined) {
         setPriceLookupMsg(t('form.priceNoMarketData'));
+      } else if (result.suggestionsAuthRequired) {
+        setPriceLookupMsg(t('form.priceSellerSettingsHint'));
       }
     } catch (err) {
       setPriceLookupMsg(err instanceof Error ? err.message : t('form.priceLookupError'));
@@ -268,14 +282,14 @@ export function ItemForm({
           parsedEst !== undefined && Number.isFinite(parsedEst)
             ? values.priceSource ?? 'manual'
             : undefined,
-        priceCurrency: values.priceCurrency || 'USD',
+        priceCurrency: values.priceCurrency || preferredCurrency,
         priceFetchedAt: values.priceFetchedAt,
         discogsReleaseId: values.discogsReleaseId,
         discogsLowestPrice: values.discogsLowestPrice,
         discogsNumForSale: values.discogsNumForSale,
         discogsHave: values.discogsHave,
         discogsWant: values.discogsWant,
-        currency: 'USD',
+        currency: normalizeCurrencyCode(values.currency, preferredCurrency),
         isTreasure: values.isTreasure,
         storeName: values.storeName.trim() || undefined,
         notes: values.notes.trim() || undefined,
@@ -361,18 +375,32 @@ export function ItemForm({
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-300">
-              {t('form.purchasePrice')} ($)
+              {t('form.purchasePrice')}
             </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={values.purchasePrice}
-              onChange={(e) => updateField('purchasePrice', e.target.value)}
-              placeholder="4.99"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
-            />
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={values.purchasePrice}
+                onChange={(e) => updateField('purchasePrice', e.target.value)}
+                placeholder="4.99"
+                className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+              />
+              <select
+                aria-label={t('settings.currencyLabel')}
+                value={values.currency}
+                onChange={(e) => updateField('currency', e.target.value as CurrencyCode)}
+                className="w-[68px] shrink-0 rounded-xl border border-zinc-800 bg-zinc-900 px-1.5 py-2 text-xs font-semibold text-zinc-200 focus:border-amber-500 focus:outline-none"
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-300">
@@ -448,11 +476,13 @@ export function ItemForm({
               <span>{t('form.referencePriceTitle')}</span>
               {values.priceSource && (
                 <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-300 border border-zinc-800">
-                  {values.priceSource === 'discogs_suggested'
-                    ? t('form.priceSourceSuggested')
-                    : values.priceSource === 'discogs_lowest'
-                      ? t('form.priceSourceLowest')
-                      : t('form.priceSourceManual')}
+                  {values.priceSource === 'discogs_median'
+                    ? t('form.priceSourceMedian')
+                    : values.priceSource === 'discogs_suggested'
+                      ? t('form.priceSourceSuggested')
+                      : values.priceSource === 'discogs_lowest'
+                        ? t('form.priceSourceLowest')
+                        : t('form.priceSourceManual')}
                 </span>
               )}
             </div>
@@ -487,15 +517,22 @@ export function ItemForm({
           {values.estimatedValue ? (
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-base font-bold text-sky-300 font-mono">
-                ${Number.parseFloat(values.estimatedValue).toFixed(2)}{' '}
+                {formatMoney(
+                  Number.parseFloat(values.estimatedValue),
+                  values.priceCurrency || preferredCurrency,
+                )}{' '}
                 <span className="text-[11px] font-normal text-zinc-400">
-                  {values.priceCurrency || 'USD'}
+                  {values.priceCurrency || preferredCurrency}
                 </span>
               </p>
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
                 {values.discogsLowestPrice !== undefined && (
                   <span>
-                    {t('form.priceLowestShort')}: ${values.discogsLowestPrice.toFixed(2)}
+                    {t('form.priceLowestShort')}:{' '}
+                    {formatMoney(
+                      values.discogsLowestPrice,
+                      values.priceCurrency || preferredCurrency,
+                    )}
                   </span>
                 )}
                 {values.discogsNumForSale !== undefined && (
@@ -523,7 +560,7 @@ export function ItemForm({
           {manualOverrideOpen && (
             <div className="pt-1">
               <label className="mb-1 block text-[11px] text-zinc-400">
-                {t('form.estimatedValue')} ($)
+                {t('form.estimatedValue')} ({values.priceCurrency || preferredCurrency})
               </label>
               <input
                 type="number"

@@ -1,5 +1,11 @@
 import type { CollectionItem, MediaCondition } from '../types/collection';
 import { normalizeText } from './normalize';
+import {
+  convertCurrency,
+  normalizeCurrencyCode,
+  type CurrencyCode,
+  type FxRatesSnapshot,
+} from './currency';
 
 export interface RankedBucket {
   label: string;
@@ -26,6 +32,8 @@ export interface CollectionAnalyticsSummary {
   avgPurchasePrice: number | null;
   totalEstimatedValue: number;
   estimatedGain: number | null;
+  displayCurrency: CurrencyCode;
+  hasUnconvertedCurrencies: boolean;
   enrichedCount: number;
   enrichmentCoveragePct: number;
   localGenres: RankedBucket[];
@@ -108,11 +116,17 @@ function canonicalMapToBuckets(
 /**
  * Pure analytics aggregation over active collection items.
  * Explicitly tracks sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`)
- * so averages and ROI are mathematically transparent.
+ * and converts mixed currencies into `displayCurrency` when FX rates are available
+ * so totals, averages, and ROI remain apples-to-apples.
  */
-export function computeCollectionAnalytics(items: CollectionItem[]): CollectionAnalyticsSummary {
+export function computeCollectionAnalytics(
+  items: CollectionItem[],
+  options?: { displayCurrency?: CurrencyCode; fxRates?: FxRatesSnapshot | null },
+): CollectionAnalyticsSummary {
   const active = items.filter((item) => !item.deletedAt);
   const totalItems = active.length;
+  const displayCurrency: CurrencyCode = options?.displayCurrency ?? 'USD';
+  const fxRates = options?.fxRates ?? null;
 
   let vinylCount = 0;
   let cdCount = 0;
@@ -124,6 +138,7 @@ export function computeCollectionAnalytics(items: CollectionItem[]): CollectionA
   let totalEstimatedValue = 0;
   let pairedSpent = 0;
   let pairedValue = 0;
+  let hasUnconvertedCurrencies = false;
   let enrichedCount = 0;
 
   const localGenreMap = new Map<string, { display: string; count: number }>();
@@ -150,18 +165,33 @@ export function computeCollectionAnalytics(items: CollectionItem[]): CollectionA
     const hasPrice = typeof item.purchasePrice === 'number' && Number.isFinite(item.purchasePrice);
     const hasEst = typeof item.estimatedValue === 'number' && Number.isFinite(item.estimatedValue);
 
+    let normalizedPrice = item.purchasePrice ?? 0;
+    let normalizedEst = item.estimatedValue ?? 0;
+
     if (hasPrice) {
+      const fromCurr = normalizeCurrencyCode(item.currency, 'USD');
+      const conv = convertCurrency(item.purchasePrice!, fromCurr, displayCurrency, fxRates);
+      if (fromCurr !== displayCurrency && !conv.converted) {
+        hasUnconvertedCurrencies = true;
+      }
+      normalizedPrice = conv.value;
       pricedCount++;
-      totalSpent += item.purchasePrice!;
+      totalSpent += normalizedPrice;
     }
     if (hasEst) {
+      const fromValCurr = normalizeCurrencyCode(item.priceCurrency || item.currency, 'USD');
+      const conv = convertCurrency(item.estimatedValue!, fromValCurr, displayCurrency, fxRates);
+      if (fromValCurr !== displayCurrency && !conv.converted) {
+        hasUnconvertedCurrencies = true;
+      }
+      normalizedEst = conv.value;
       valuedCount++;
-      totalEstimatedValue += item.estimatedValue!;
+      totalEstimatedValue += normalizedEst;
     }
     if (hasPrice && hasEst) {
       gainPairCount++;
-      pairedSpent += item.purchasePrice!;
-      pairedValue += item.estimatedValue!;
+      pairedSpent += normalizedPrice;
+      pairedValue += normalizedEst;
     }
 
     // Local genres (supports comma-separated user entries like "Rock, Psych")
@@ -297,6 +327,8 @@ export function computeCollectionAnalytics(items: CollectionItem[]): CollectionA
     avgPurchasePrice: pricedCount > 0 ? round2(totalSpent / pricedCount) : null,
     totalEstimatedValue: round2(totalEstimatedValue),
     estimatedGain: gainPairCount > 0 ? round2(pairedValue - pairedSpent) : null,
+    displayCurrency,
+    hasUnconvertedCurrencies,
     enrichedCount,
     enrichmentCoveragePct: totalItems > 0 ? Math.round((enrichedCount / totalItems) * 1000) / 10 : 0,
     localGenres: canonicalMapToBuckets(localGenreMap, totalItems, 10),
@@ -347,6 +379,9 @@ export interface AnalyticsExportRow {
   acquisitionMonth: string;
   acquisitionYear: number | null;
   isGloballyEnriched: boolean;
+  currency: string;
+  priceCurrency: string;
+  priceSource: string;
 }
 
 export function buildAnalyticsDataset(items: CollectionItem[]): AnalyticsExportRow[] {
@@ -398,6 +433,9 @@ export function buildAnalyticsDataset(items: CollectionItem[]): AnalyticsExportR
         acquisitionMonth: acqMonth,
         acquisitionYear: Number.isFinite(acqYear) ? acqYear : null,
         isGloballyEnriched: Boolean(item.enrichedAt || item.artistCountry || item.globalTags?.length),
+        currency: item.currency ?? 'USD',
+        priceCurrency: item.priceCurrency ?? '',
+        priceSource: item.priceSource ?? '',
       };
     });
 }
@@ -433,6 +471,9 @@ const ANALYTICS_COLUMNS: Array<keyof AnalyticsExportRow> = [
   'acquisitionMonth',
   'acquisitionYear',
   'isGloballyEnriched',
+  'currency',
+  'priceCurrency',
+  'priceSource',
 ];
 
 function escapeCsv(val: unknown): string {

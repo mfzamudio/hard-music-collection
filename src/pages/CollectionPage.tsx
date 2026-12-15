@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
   Disc3,
+  DollarSign,
+  ExternalLink,
   ImageDown,
   LayoutGrid,
   List,
@@ -12,10 +14,17 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { useCurrency } from '../currency';
 import type { AppTab, CollectionItem, CollectionItemDraft, MediaFormat } from '../types/collection';
 import { computeStats } from '../db/repository';
 import { normalizeText } from '../services/normalize';
+import { formatMoney } from '../services/currency';
 import { backfillMissingCovers, type CoverBackfillProgress } from '../services/coverArt';
+import {
+  backfillDiscogsPrices,
+  isDiscogsConfigured,
+  type DiscogsBackfillProgress,
+} from '../services/discogsPricing';
 import { ItemDetailModal } from '../components/collection/ItemDetailModal';
 
 type SortMode = 'newest' | 'artist' | 'title' | 'year';
@@ -31,8 +40,8 @@ function readStoredViewMode(): ViewMode {
   }
 }
 
-function formatCompactPrice(price: number): string {
-  return `$${Number.isInteger(price) ? price.toFixed(0) : price.toFixed(2)}`;
+function formatCompactPrice(price: number, currency?: string): string {
+  return formatMoney(price, currency || 'USD', { compact: true });
 }
 
 interface CollectionPageProps {
@@ -55,6 +64,7 @@ export function CollectionPage({
   onToast,
 }: CollectionPageProps) {
   const { t } = useI18n();
+  const { currency, fxRates } = useCurrency();
   const [query, setQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
   const [treasuresOnly, setTreasuresOnly] = useState(false);
@@ -72,13 +82,24 @@ export function CollectionPage({
   };
   const [backfilling, setBackfilling] = useState(false);
   const [backfillProgress, setBackfillProgress] = useState<CoverBackfillProgress | null>(null);
+  const [valuing, setValuing] = useState(false);
+  const [priceProgress, setPriceProgress] = useState<DiscogsBackfillProgress | null>(null);
+  const [showSellerHint, setShowSellerHint] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
-  const stats = useMemo(() => computeStats(items), [items]);
+  const stats = useMemo(
+    () => computeStats(items, { displayCurrency: currency, fxRates }),
+    [items, currency, fxRates],
+  );
   const missingCoverCount = useMemo(
     () => items.filter((i) => !i.deletedAt && !i.coverImageUrl).length,
     [items],
   );
+  const missingPriceCount = useMemo(
+    () => items.filter((i) => !i.deletedAt && i.estimatedValue === undefined).length,
+    [items],
+  );
+  const hasDiscogsToken = isDiscogsConfigured();
 
   const handleBackfillCovers = async () => {
     if (!isOnline || backfilling) return;
@@ -92,6 +113,31 @@ export function CollectionPage({
       onToast(`${t('collection.coversUpdated')}: ${found}`);
     } finally {
       setBackfilling(false);
+    }
+  };
+
+  const handleBackfillPrices = async () => {
+    if (!isOnline || !hasDiscogsToken || valuing) return;
+    setValuing(true);
+    setPriceProgress(null);
+    setShowSellerHint(false);
+    try {
+      const result = await backfillDiscogsPrices(items, {
+        forceRefresh: false,
+        targetCurrency: currency,
+        onProgress: setPriceProgress,
+      });
+      if (result.valuedCount > 0) {
+        onCoversUpdated();
+      }
+      if (result.sellerSettingsNeeded) {
+        setShowSellerHint(true);
+      }
+      onToast(`${t('stats.discogsValDone')}: ${result.valuedCount}`);
+    } catch {
+      onToast(t('form.priceLookupError'));
+    } finally {
+      setValuing(false);
     }
   };
 
@@ -141,7 +187,9 @@ export function CollectionPage({
           <p className="text-[11px] text-zinc-400">{t('collection.statsCd')}</p>
         </div>
         <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
-          <p className="text-lg font-bold text-emerald-400">${Math.round(stats.totalSpent)}</p>
+          <p className="text-lg font-bold text-emerald-400">
+            {formatMoney(stats.totalSpent, currency, { wholeOnly: true })}
+          </p>
           <p className="text-[11px] text-zinc-400">{t('collection.statsSpent')}</p>
         </div>
       </div>
@@ -245,31 +293,88 @@ export function CollectionPage({
         </div>
       </div>
 
-      {/* 1-Tap Cover Art Backfill for Records Missing Official Artwork */}
-      {isOnline && missingCoverCount > 0 && (
-        <button
-          type="button"
-          disabled={backfilling}
-          onClick={handleBackfillCovers}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 active:scale-[0.99] disabled:opacity-70"
-        >
-          {backfilling ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>
-                {t('collection.fetchingCovers')}{' '}
-                {backfillProgress ? `(${backfillProgress.completed}/${backfillProgress.total})` : ''}
-              </span>
-            </>
-          ) : (
-            <>
-              <ImageDown className="h-4 w-4 text-amber-400" />
-              <span>
-                {t('collection.fetchMissingCovers')} ({missingCoverCount})
-              </span>
-            </>
+      {/* 1-Tap Cover Art & Discogs Reference Price Backfills */}
+      {isOnline && (missingCoverCount > 0 || (hasDiscogsToken && missingPriceCount > 0)) && (
+        <div className="space-y-2">
+          {missingCoverCount > 0 && (
+            <button
+              type="button"
+              disabled={backfilling}
+              onClick={handleBackfillCovers}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 active:scale-[0.99] disabled:opacity-70"
+            >
+              {backfilling ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>
+                    {t('collection.fetchingCovers')}{' '}
+                    {backfillProgress ? `(${backfillProgress.completed}/${backfillProgress.total})` : ''}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ImageDown className="h-4 w-4 text-amber-400" />
+                  <span>
+                    {t('collection.fetchMissingCovers')} ({missingCoverCount})
+                  </span>
+                </>
+              )}
+            </button>
           )}
-        </button>
+
+          {hasDiscogsToken && missingPriceCount > 0 && (
+            <button
+              type="button"
+              disabled={valuing}
+              onClick={() => void handleBackfillPrices()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-500/35 bg-sky-500/10 px-4 py-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/20 active:scale-[0.99] disabled:opacity-70"
+            >
+              {valuing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span className="truncate">
+                    {t('collection.fetchingPrices')}{' '}
+                    {priceProgress
+                      ? `(${priceProgress.completed}/${priceProgress.total})`
+                      : ''}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <DollarSign className="h-4 w-4 text-sky-400 shrink-0" />
+                  <span>
+                    {t('collection.fetchMissingPrices')} ({missingPriceCount}) · {currency}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+
+      {showSellerHint && (
+        <div className="flex items-start justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-200">
+          <div className="space-y-1">
+            <p>{t('form.priceSellerSettingsHint')}</p>
+            <a
+              href="https://www.discogs.com/settings/seller"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-amber-300 underline"
+            >
+              {t('settings.discogsSellerLink')}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSellerHint(false)}
+            aria-label={t('detail.close')}
+            className="rounded-full p-1 text-amber-300 hover:bg-amber-500/20"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Empty State */}
@@ -369,7 +474,7 @@ export function CollectionPage({
                     )}
                     {item.purchasePrice !== undefined && (
                       <span className="ml-auto font-mono font-semibold text-emerald-400">
-                        {formatCompactPrice(item.purchasePrice)}
+                        {formatCompactPrice(item.purchasePrice, item.currency)}
                       </span>
                     )}
                   </div>
@@ -431,7 +536,7 @@ export function CollectionPage({
                   )}
                   {item.purchasePrice !== undefined && (
                     <span className="font-mono font-semibold text-emerald-400">
-                      {formatCompactPrice(item.purchasePrice)}
+                      {formatCompactPrice(item.purchasePrice, item.currency)}
                     </span>
                   )}
                   {item.catalogNumber && (

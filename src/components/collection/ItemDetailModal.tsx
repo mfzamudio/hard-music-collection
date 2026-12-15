@@ -18,8 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { useCurrency } from '../../currency';
 import type { CollectionItem, CollectionItemDraft, TrackItem } from '../../types/collection';
 import { bulkPutItems, markPendingSync } from '../../db/repository';
+import { formatMoney, normalizeCurrencyCode } from '../../services/currency';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import {
   fetchDiscogsReferencePrice,
@@ -56,6 +58,7 @@ export function ItemDetailModal({
   onTracklistCached,
 }: ItemDetailModalProps) {
   const { lang, t } = useI18n();
+  const { currency: preferredCurrency } = useCurrency();
   const [isEditing, setIsEditing] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [selectedLyricsTrack, setSelectedLyricsTrack] = useState<{
@@ -235,6 +238,7 @@ export function ItemDetailModal({
           format: item.format,
           releaseYear: item.releaseYear,
           mediaCondition: item.mediaCondition,
+          targetCurrency: preferredCurrency,
         },
         valuationState.discogsReleaseId,
       );
@@ -260,6 +264,8 @@ export function ItemDetailModal({
 
       if (result.estimatedValue === undefined) {
         setPriceRefreshError(t('form.priceNoMarketData'));
+      } else if (result.suggestionsAuthRequired) {
+        setPriceRefreshError(t('form.priceSellerSettingsHint'));
       }
 
       const now = new Date().toISOString();
@@ -384,6 +390,7 @@ export function ItemDetailModal({
               mediaCondition: item.mediaCondition ?? '',
               sleeveCondition: item.sleeveCondition ?? '',
               purchasePrice: item.purchasePrice !== undefined ? String(item.purchasePrice) : '',
+              currency: normalizeCurrencyCode(item.currency, preferredCurrency),
               estimatedValue:
                 valuationState.estimatedValue !== undefined
                   ? String(valuationState.estimatedValue)
@@ -482,14 +489,19 @@ export function ItemDetailModal({
               {item.purchasePrice !== undefined && (
                 <div>
                   <dt className="text-zinc-500">{t('detail.paid')}</dt>
-                  <dd className="font-semibold text-emerald-300">${item.purchasePrice.toFixed(2)}</dd>
+                  <dd className="font-semibold text-emerald-300">
+                    {formatMoney(item.purchasePrice, item.currency || 'USD')}{' '}
+                    <span className="text-[10px] font-normal text-zinc-400">
+                      {item.currency || 'USD'}
+                    </span>
+                  </dd>
                 </div>
               )}
               {valuationState.estimatedValue !== undefined && (
                 <div>
                   <dt className="text-zinc-500">{t('detail.estValue')}</dt>
                   <dd className="font-semibold text-sky-300">
-                    ${valuationState.estimatedValue.toFixed(2)}{' '}
+                    {formatMoney(valuationState.estimatedValue, valuationState.priceCurrency)}{' '}
                     <span className="text-[10px] font-normal text-zinc-400">
                       {valuationState.priceCurrency}
                     </span>
@@ -503,11 +515,25 @@ export function ItemDetailModal({
                 <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-2.5 py-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-300">
                     <DollarSign className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                    {valuationState.priceSource && (
+                      <span className="rounded-full border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                        {valuationState.priceSource === 'discogs_median'
+                          ? t('form.priceSourceMedian')
+                          : valuationState.priceSource === 'discogs_suggested'
+                            ? t('form.priceSourceSuggested')
+                            : valuationState.priceSource === 'discogs_lowest'
+                              ? t('form.priceSourceLowest')
+                              : t('form.priceSourceManual')}
+                      </span>
+                    )}
                     {valuationState.discogsLowestPrice !== undefined ? (
                       <span>
                         {t('form.priceLowestShort')}:{' '}
                         <strong className="text-sky-300">
-                          ${valuationState.discogsLowestPrice.toFixed(2)}
+                          {formatMoney(
+                            valuationState.discogsLowestPrice,
+                            valuationState.priceCurrency,
+                          )}
                         </strong>
                       </span>
                     ) : (

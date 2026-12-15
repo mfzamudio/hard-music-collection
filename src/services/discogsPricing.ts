@@ -6,6 +6,15 @@ import type {
 } from '../types/collection';
 import { bulkPutItems, markPendingSync } from '../db/repository';
 import {
+  convertCurrency,
+  fetchLatestFxRates,
+  getPreferredCurrency,
+  normalizeCurrencyCode,
+  roundForCurrency,
+  type CurrencyCode,
+  type FxRatesSnapshot,
+} from './currency';
+import {
   getEquivalentBarcodes,
   normalizeCatalogNumber,
   normalizeText,
@@ -108,20 +117,23 @@ export interface DiscogsValuationQuery {
   format?: MediaFormat;
   releaseYear?: number;
   mediaCondition?: MediaCondition | '';
+  targetCurrency?: CurrencyCode;
 }
 
 export interface DiscogsValuationResult {
   discogsReleaseId: number;
   discogsUrl: string;
   estimatedValue?: number;
-  priceSource?: Extract<PriceSource, 'discogs_suggested' | 'discogs_lowest'>;
+  priceSource?: Extract<PriceSource, 'discogs_median' | 'discogs_suggested' | 'discogs_lowest'>;
   priceCurrency: string;
   matchedCondition?: MediaCondition;
   priceFetchedAt: string;
   discogsLowestPrice?: number;
+  discogsMedianPrice?: number;
   discogsNumForSale?: number;
   discogsHave?: number;
   discogsWant?: number;
+  suggestionsAuthRequired?: boolean;
   priceSuggestions?: Partial<Record<MediaCondition, { value: number; currency: string }>>;
 }
 
@@ -135,17 +147,6 @@ export const GOLDMINE_TO_DISCOGS_KEY: Record<MediaCondition, string> = {
   F: 'Fair (F)',
   P: 'Poor (P)',
 };
-
-const DEFAULT_GRADE_FALLBACK_ORDER: MediaCondition[] = [
-  'VG+',
-  'NM',
-  'VG',
-  'M',
-  'G+',
-  'G',
-  'F',
-  'P',
-];
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -176,8 +177,65 @@ export function normalizePriceSuggestions(
 }
 
 /**
- * Picks the best suggested market price matching the record's Goldmine condition
- * (defaulting to VG+ when condition is unset).
+ * Converts all price suggestions into `targetCurrency` using cached/live FX rates when needed.
+ */
+export function convertPriceSuggestions(
+  suggestions: Partial<Record<MediaCondition, { value: number; currency: string }>>,
+  targetCurrency: CurrencyCode,
+  fxRates: FxRatesSnapshot | null | undefined,
+): Partial<Record<MediaCondition, { value: number; currency: string }>> {
+  const out: Partial<Record<MediaCondition, { value: number; currency: string }>> = {};
+  for (const [grade, entry] of Object.entries(suggestions) as Array<
+    [MediaCondition, { value: number; currency: string }]
+  >) {
+    if (!entry) continue;
+    const conv = convertCurrency(entry.value, entry.currency, targetCurrency, fxRates);
+    out[grade] = { value: conv.value, currency: conv.currency };
+  }
+  return out;
+}
+
+/**
+ * Computes the statistical intermediate (median) price across all returned Discogs Goldmine
+ * price suggestions — neither the lowest nor the highest grade.
+ */
+export function computeMedianSuggestedPrice(
+  suggestions: Partial<Record<MediaCondition, { value: number; currency: string }>>,
+): { value: number; currency: string; condition: MediaCondition } | null {
+  const entries = (
+    Object.entries(suggestions) as Array<[MediaCondition, { value: number; currency: string }]>
+  )
+    .filter(([, e]) => e && typeof e.value === 'number' && Number.isFinite(e.value) && e.value > 0)
+    .sort((a, b) => a[1].value - b[1].value);
+
+  if (entries.length === 0) return null;
+
+  const mid = Math.floor(entries.length / 2);
+  const currency = entries[mid][1].currency;
+
+  if (entries.length % 2 === 1) {
+    return {
+      value: roundForCurrency(entries[mid][1].value, currency),
+      currency,
+      condition: entries[mid][0],
+    };
+  }
+
+  // Even count: exact arithmetic midpoint of the two middle grades (e.g., G+ and VG for all 8 grades)
+  const lower = entries[mid - 1];
+  const upper = entries[mid];
+  const medianVal = roundForCurrency((lower[1].value + upper[1].value) / 2, currency);
+  return {
+    value: medianVal,
+    currency,
+    condition: upper[0],
+  };
+}
+
+/**
+ * Picks the best suggested market price:
+ * - If `mediaCondition` is explicitly graded on the record, returns that exact condition's suggestion.
+ * - If `mediaCondition` is unset, returns the intermediate (statistical median) across all grades.
  */
 export function pickSuggestedPriceForCondition(
   suggestions: Partial<Record<MediaCondition, { value: number; currency: string }>>,
@@ -186,12 +244,7 @@ export function pickSuggestedPriceForCondition(
   if (mediaCondition && suggestions[mediaCondition]) {
     return { ...suggestions[mediaCondition]!, condition: mediaCondition };
   }
-  for (const grade of DEFAULT_GRADE_FALLBACK_ORDER) {
-    if (suggestions[grade]) {
-      return { ...suggestions[grade]!, condition: grade };
-    }
-  }
-  return null;
+  return computeMedianSuggestedPrice(suggestions);
 }
 
 /**
@@ -272,6 +325,14 @@ export function pickBestDiscogsSearchResult(
   return best;
 }
 
+class DiscogsHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function discogsFetchJson<T>(
   pathWithQuery: string,
   token: string,
@@ -298,7 +359,7 @@ async function discogsFetchJson<T>(
       } catch {
         // Keep status message
       }
-      throw new Error(msg);
+      throw new DiscogsHttpError(res.status, msg);
     }
 
     return (await res.json()) as T;
@@ -390,17 +451,23 @@ async function searchDiscogsRelease(
 /**
  * Fetches an automated reference market value for a Vinyl/CD release from Discogs API:
  * 1) Finds the best matching pressing via `/database/search`
- * 2) Queries `/marketplace/price_suggestions/{id}` (condition-graded median) and
- *    `/marketplace/stats/{id}` (`lowest_price` + `num_for_sale`) in parallel.
+ * 2) Queries `/marketplace/price_suggestions/{id}` (intermediate median / condition-graded) and
+ *    `/marketplace/stats/{id}?curr_abbr={targetCurrency}` (`lowest_price` + `num_for_sale`) in parallel.
+ * 3) Automatically converts foreign currencies into the user's preferred currency via cached ECB FX rates.
  */
 export async function fetchDiscogsReferencePrice(
   query: DiscogsValuationQuery,
   existingReleaseId?: number,
+  prefetchedFxRates?: FxRatesSnapshot | null,
 ): Promise<DiscogsValuationResult | null> {
   const token = getDiscogsToken();
   if (!token) return null;
 
   const baseUrl = getDiscogsApiBaseUrl();
+  const targetCurrency: CurrencyCode = normalizeCurrencyCode(
+    query.targetCurrency,
+    getPreferredCurrency(),
+  );
 
   let releaseId = existingReleaseId;
   let releaseUri: string | undefined;
@@ -423,7 +490,7 @@ export async function fetchDiscogsReferencePrice(
       baseUrl,
     ),
     discogsFetchJson<DiscogsMarketplaceStats>(
-      `/marketplace/stats/${releaseId}?curr_abbr=USD`,
+      `/marketplace/stats/${releaseId}?curr_abbr=${encodeURIComponent(targetCurrency)}`,
       token,
       baseUrl,
     ),
@@ -433,24 +500,69 @@ export async function fetchDiscogsReferencePrice(
     suggestionsSettled.status === 'fulfilled' ? suggestionsSettled.value : undefined;
   const stats = statsSettled.status === 'fulfilled' ? statsSettled.value : undefined;
 
-  const normalizedSuggestions = normalizePriceSuggestions(rawSuggestions);
+  let suggestionsAuthRequired = false;
+  if (suggestionsSettled.status === 'rejected') {
+    const err = suggestionsSettled.reason;
+    const status = err instanceof DiscogsHttpError ? err.status : 0;
+    const msg = err instanceof Error ? err.message : '';
+    if (status === 401 || status === 403 || /seller|401|403/i.test(msg)) {
+      suggestionsAuthRequired = true;
+    }
+  }
+
+  let normalizedSuggestions = normalizePriceSuggestions(rawSuggestions);
+
+  const rawLowestVal =
+    stats?.lowest_price &&
+    typeof stats.lowest_price.value === 'number' &&
+    Number.isFinite(stats.lowest_price.value) &&
+    stats.lowest_price.value > 0
+      ? roundForCurrency(stats.lowest_price.value, stats.lowest_price.currency || targetCurrency)
+      : undefined;
+  const rawLowestCurr = normalizeCurrencyCode(stats?.lowest_price?.currency, targetCurrency);
+
+  // Check whether any returned currency needs FX conversion into `targetCurrency`
+  const firstSuggestionCurr = Object.values(normalizedSuggestions)[0]?.currency;
+  const needsFx =
+    (firstSuggestionCurr && normalizeCurrencyCode(firstSuggestionCurr, 'USD') !== targetCurrency) ||
+    (rawLowestVal !== undefined && rawLowestCurr !== targetCurrency);
+
+  let fxRates = prefetchedFxRates ?? null;
+  if (needsFx && !fxRates) {
+    fxRates = await fetchLatestFxRates(false);
+  }
+
+  if (Object.keys(normalizedSuggestions).length > 0 && fxRates) {
+    normalizedSuggestions = convertPriceSuggestions(normalizedSuggestions, targetCurrency, fxRates);
+  }
+
+  let lowestVal = rawLowestVal;
+  let lowestCurr: CurrencyCode = rawLowestCurr;
+  if (rawLowestVal !== undefined && rawLowestCurr !== targetCurrency && fxRates) {
+    const conv = convertCurrency(rawLowestVal, rawLowestCurr, targetCurrency, fxRates);
+    lowestVal = conv.value;
+    lowestCurr = conv.currency;
+  }
+
+  const medianPick = computeMedianSuggestedPrice(normalizedSuggestions);
+  const hasExplicitMatch = Boolean(
+    query.mediaCondition && normalizedSuggestions[query.mediaCondition],
+  );
   const suggestedPick = pickSuggestedPriceForCondition(
     normalizedSuggestions,
     query.mediaCondition,
   );
 
-  const lowestVal =
-    stats?.lowest_price &&
-    typeof stats.lowest_price.value === 'number' &&
-    Number.isFinite(stats.lowest_price.value) &&
-    stats.lowest_price.value > 0
-      ? round2(stats.lowest_price.value)
-      : undefined;
-  const lowestCurr = (stats?.lowest_price?.currency || 'USD').toUpperCase();
-
   const estimatedValue = suggestedPick?.value ?? lowestVal;
-  const priceSource: Extract<PriceSource, 'discogs_suggested' | 'discogs_lowest'> | undefined =
-    suggestedPick ? 'discogs_suggested' : lowestVal !== undefined ? 'discogs_lowest' : undefined;
+  const priceSource:
+    | Extract<PriceSource, 'discogs_median' | 'discogs_suggested' | 'discogs_lowest'>
+    | undefined = suggestedPick
+    ? hasExplicitMatch
+      ? 'discogs_suggested'
+      : 'discogs_median'
+    : lowestVal !== undefined
+      ? 'discogs_lowest'
+      : undefined;
   const priceCurrency = suggestedPick?.currency ?? lowestCurr;
 
   const discogsUrl = releaseUri
@@ -468,9 +580,11 @@ export async function fetchDiscogsReferencePrice(
     matchedCondition: suggestedPick?.condition,
     priceFetchedAt: new Date().toISOString(),
     discogsLowestPrice: lowestVal,
+    discogsMedianPrice: medianPick?.value,
     discogsNumForSale: typeof stats?.num_for_sale === 'number' ? stats.num_for_sale : undefined,
     discogsHave: have,
     discogsWant: want,
+    suggestionsAuthRequired,
     priceSuggestions:
       Object.keys(normalizedSuggestions).length > 0 ? normalizedSuggestions : undefined,
   };
@@ -481,6 +595,12 @@ export interface DiscogsBackfillProgress {
   total: number;
   valuedCount: number;
   currentLabel: string;
+}
+
+export interface DiscogsBackfillSummary {
+  valuedCount: number;
+  processed: number;
+  sellerSettingsNeeded: boolean;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -495,12 +615,14 @@ export async function backfillDiscogsPrices(
   items: CollectionItem[],
   options?: {
     forceRefresh?: boolean;
+    targetCurrency?: CurrencyCode;
     onProgress?: (progress: DiscogsBackfillProgress) => void;
   },
-): Promise<{ valuedCount: number; processed: number }> {
+): Promise<DiscogsBackfillSummary> {
   const token = getDiscogsToken();
-  if (!token) return { valuedCount: 0, processed: 0 };
+  if (!token) return { valuedCount: 0, processed: 0, sellerSettingsNeeded: false };
 
+  const targetCurrency = normalizeCurrencyCode(options?.targetCurrency, getPreferredCurrency());
   const force = Boolean(options?.forceRefresh);
   const targets = items.filter((item) => {
     if (item.deletedAt) return false;
@@ -508,10 +630,14 @@ export async function backfillDiscogsPrices(
     return item.estimatedValue === undefined;
   });
 
-  if (targets.length === 0) return { valuedCount: 0, processed: 0 };
+  if (targets.length === 0) return { valuedCount: 0, processed: 0, sellerSettingsNeeded: false };
+
+  // Fetch/read FX rates once before looping so conversions add zero latency per record
+  const fxRates = await fetchLatestFxRates(false);
 
   let valuedCount = 0;
   let processed = 0;
+  let sellerSettingsNeeded = false;
 
   for (let i = 0; i < targets.length; i++) {
     const item = targets[i];
@@ -532,11 +658,17 @@ export async function backfillDiscogsPrices(
           format: item.format,
           releaseYear: item.releaseYear,
           mediaCondition: item.mediaCondition,
+          targetCurrency,
         },
         item.discogsReleaseId,
+        fxRates,
       );
 
       processed++;
+      if (valuation?.suggestionsAuthRequired) {
+        sellerSettingsNeeded = true;
+      }
+
       if (valuation && valuation.estimatedValue !== undefined) {
         const now = new Date().toISOString();
         await bulkPutItems([
@@ -582,5 +714,5 @@ export async function backfillDiscogsPrices(
     markPendingSync(true);
   }
 
-  return { valuedCount, processed };
+  return { valuedCount, processed, sellerSettingsNeeded };
 }

@@ -4,6 +4,7 @@ import {
   Database,
   DollarSign,
   Download,
+  ExternalLink,
   Globe2,
   Loader2,
   PieChart,
@@ -13,7 +14,9 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { useCurrency } from '../currency';
 import type { CollectionItem, MediaFormat } from '../types/collection';
+import { formatMoney } from '../services/currency';
 import {
   computeCollectionAnalytics,
   downloadAnalyticsCsv,
@@ -83,6 +86,7 @@ function HorizontalBarList({
 
 export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPageProps) {
   const { lang, t } = useI18n();
+  const { currency, fxRates } = useCurrency();
   const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
   const [genreView, setGenreView] = useState<GenreView>('combined');
   const [donutDim, setDonutDim] = useState<DonutDimension>('format');
@@ -90,13 +94,17 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
   const [progress, setProgress] = useState<EnrichmentProgress | null>(null);
   const [valuing, setValuing] = useState(false);
   const [priceProgress, setPriceProgress] = useState<DiscogsBackfillProgress | null>(null);
+  const [sellerSettingsHint, setSellerSettingsHint] = useState(false);
 
   const scopedItems = useMemo(() => {
     if (formatFilter === 'all') return items;
     return items.filter((i) => i.format === formatFilter);
   }, [items, formatFilter]);
 
-  const analytics = useMemo(() => computeCollectionAnalytics(scopedItems), [scopedItems]);
+  const analytics = useMemo(
+    () => computeCollectionAnalytics(scopedItems, { displayCurrency: currency, fxRates }),
+    [scopedItems, currency, fxRates],
+  );
 
   const unenrichedCount = useMemo(
     () => items.filter((i) => !i.deletedAt && !i.enrichedAt).length,
@@ -171,13 +179,18 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
     if (!isOnline || !hasDiscogsToken || valuing) return;
     setValuing(true);
     setPriceProgress(null);
+    setSellerSettingsHint(false);
     try {
       const result = await backfillDiscogsPrices(items, {
         forceRefresh,
+        targetCurrency: currency,
         onProgress: setPriceProgress,
       });
       if (result.valuedCount > 0) {
         onDataEnriched();
+      }
+      if (result.sellerSettingsNeeded) {
+        setSellerSettingsHint(true);
       }
       onToast(`${t('stats.discogsValDone')} (${result.valuedCount})`);
     } catch {
@@ -238,11 +251,18 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
         </div>
 
         <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-3.5">
-          <p className="text-[11px] text-zinc-400">{t('stats.kpiSpent')}</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-400">${analytics.totalSpent.toFixed(2)}</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] text-zinc-400">{t('stats.kpiSpent')}</p>
+            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              {currency}
+            </span>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-emerald-400">
+            {formatMoney(analytics.totalSpent, currency)}
+          </p>
           <p className="mt-1 text-[11px] text-zinc-400">
             {analytics.avgPurchasePrice !== null
-              ? `${t('stats.kpiAvgPrice')}: $${analytics.avgPurchasePrice.toFixed(2)} (n=${analytics.pricedCount})`
+              ? `${t('stats.kpiAvgPrice')}: ${formatMoney(analytics.avgPurchasePrice, currency)} (n=${analytics.pricedCount})`
               : `${t('stats.basedOn')} 0 ${t('stats.items')}`}
           </p>
         </div>
@@ -252,12 +272,14 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
             <p className="text-[11px] text-zinc-400">{t('stats.kpiEstValue')}</p>
             <TrendingUp className="h-3.5 w-3.5 text-sky-400" />
           </div>
-          <p className="mt-1 text-2xl font-bold text-sky-400">${analytics.totalEstimatedValue.toFixed(2)}</p>
+          <p className="mt-1 text-2xl font-bold text-sky-400">
+            {formatMoney(analytics.totalEstimatedValue, currency)}
+          </p>
           <p className="mt-1 text-[11px] text-zinc-400">
             {analytics.estimatedGain !== null ? (
               <span className={analytics.estimatedGain >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                {t('stats.kpiGain')}: {analytics.estimatedGain >= 0 ? '+' : ''}$
-                {analytics.estimatedGain.toFixed(2)} (n={analytics.gainPairCount})
+                {t('stats.kpiGain')}: {formatMoney(analytics.estimatedGain, currency, { signed: true })}{' '}
+                (n={analytics.gainPairCount})
               </span>
             ) : (
               `${t('stats.basedOn')} ${analytics.valuedCount} ${t('stats.items')}`
@@ -374,8 +396,23 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
               onClick={() => void handleBackfillPrices(true)}
               className="rounded-xl border border-sky-400/40 bg-zinc-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-zinc-900"
             >
-              {t('stats.discogsValRefreshAll')}
+              {t('stats.discogsValRefreshAll')} ({currency})
             </button>
+          </div>
+        )}
+
+        {sellerSettingsHint && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200 space-y-1">
+            <p>{t('form.priceSellerSettingsHint')}</p>
+            <a
+              href="https://www.discogs.com/settings/seller"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-amber-300 underline"
+            >
+              {t('settings.discogsSellerLink')}
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
         )}
       </section>
