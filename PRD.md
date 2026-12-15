@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 2.2 (Production v2.2.1 — Multi-Currency, Intermediate Discogs Valuation, Interactive Filtered Inventory KPIs & Trilingual EN/ES/FR)
+- **Document Version:** 2.3 (Production v2.3.0 — In-App Trilingual Help & FAQ, Multi-Currency, Playable-Grade Discogs Valuation, Interactive Filtered Inventory KPIs & EN/ES/FR)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)

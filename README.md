@@ -138,7 +138,7 @@ npm run preview
 
 ## Documentation
 
-- **[PRD.md](./PRD.md)** — Product Requirements Document (v2.2 / Production v2.2.1 scope, user flows, data schema, and verified API decisions).
+- **[PRD.md](./PRD.md)** — Product Requirements Document (v2.3 / Production v2.3.0 scope, user flows, data schema, and verified API decisions).
 - **[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md)** — Phased engineering architecture, module breakdown, and risk mitigations.
 - **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** — Step-by-step instructions to deploy to GitHub Pages, configure your free Google Drive OAuth Web Client ID, set up a Gemini API key, and install/update the PWA on Android.
 - **[ROADMAP.md](./ROADMAP.md)** — Planned post-v1 features (Discogs API pricing, Wantlist, DuckDB-WASM analytics, batch scanning, and multi-provider sync).
