@@ -66,6 +66,7 @@
     "statsVinyl": "Vinyls",
     "statsCd": "CDs",
     "statsSpent": "Spent",
+    "statsEstValue": "Ref. Value",
     "emptyTitle": "Your crate is empty",
     "emptySubtitle": "Scan a barcode, snap a vintage vinyl cover with AI, or add a record manually.",
     "noResults": "No records match your search.",
@@ -295,7 +296,9 @@
     "clearLocal": "Clear Local Database",
     "confirmClearLocal": "Delete all local records on this device? Make sure you have a Google Drive sync or JSON backup first.",
     "hapticsTitle": "Scanner Vibration",
-    "hapticsDesc": "Vibrate when a barcode is detected."
+    "hapticsDesc": "Vibrate when a barcode is detected.",
+    "showSecret": "Show",
+    "hideSecret": "Hide"
   },
   "stats": {
     "title": "Analytics & Insights",

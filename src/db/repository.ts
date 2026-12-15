@@ -203,6 +203,7 @@ export interface CollectionStats {
   cds: number;
   treasures: number;
   totalSpent: number;
+  totalEstimatedValue: number;
 }
 
 export function computeStats(
@@ -213,6 +214,7 @@ export function computeStats(
   let cds = 0;
   let treasures = 0;
   let totalSpent = 0;
+  let totalEstimatedValue = 0;
   const targetCurrency = options?.displayCurrency;
   const fxRates = options?.fxRates;
 
@@ -234,6 +236,19 @@ export function computeStats(
         totalSpent += item.purchasePrice;
       }
     }
+    if (typeof item.estimatedValue === 'number' && !Number.isNaN(item.estimatedValue)) {
+      if (targetCurrency) {
+        const conv = convertCurrency(
+          item.estimatedValue,
+          item.priceCurrency || item.currency || 'USD',
+          targetCurrency,
+          fxRates,
+        );
+        totalEstimatedValue += conv.value;
+      } else {
+        totalEstimatedValue += item.estimatedValue;
+      }
+    }
   }
 
   return {
@@ -242,5 +257,6 @@ export function computeStats(
     cds,
     treasures,
     totalSpent: Math.round(totalSpent * 100) / 100,
+    totalEstimatedValue: Math.round(totalEstimatedValue * 100) / 100,
   };
 }

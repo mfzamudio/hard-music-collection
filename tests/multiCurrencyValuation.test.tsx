@@ -337,5 +337,97 @@ describe('v2.2 Multi-currency & Discogs intermediate (median) valuation', () => 
     expect(
       screen.getByRole('button', { name: /Apply Currency Tag to Existing Records \(1 → CAD\)/i }),
     ).toBeTruthy();
+
+    // All three credential fields default to masked password inputs and toggle cleanly
+    const driveInput = screen.getByPlaceholderText('xxxx.apps.googleusercontent.com') as HTMLInputElement;
+    const geminiInput = screen.getByPlaceholderText('AQ.Ab... or AIza...') as HTMLInputElement;
+    const discogsInput = screen.getByPlaceholderText(/Paste your Discogs/i) as HTMLInputElement;
+
+    expect(driveInput.type).toBe('password');
+    expect(geminiInput.type).toBe('password');
+    expect(discogsInput.type).toBe('password');
+
+    fireEvent.click(screen.getByRole('button', { name: /Show: Google OAuth Web Client ID/i }));
+    expect(driveInput.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: /Hide: Google OAuth Web Client ID/i }));
+    expect(driveInput.type).toBe('password');
+  });
+
+  it('displays paid & reference prices on inventory cards and filters Spent + Ref. Value when tapping Vinyls / CDs stat cards', () => {
+    setPreferredCurrency('CAD');
+    setCachedFxRates(SAMPLE_FX);
+
+    const items = [
+      makeItem({
+        id: 'vinyl-1',
+        artist: 'Rush',
+        title: 'Moving Pictures',
+        format: 'vinyl',
+        purchasePrice: 15,
+        currency: 'CAD',
+        estimatedValue: 42,
+        priceCurrency: 'CAD',
+      }),
+      makeItem({
+        id: 'cd-1',
+        artist: 'Nirvana',
+        title: 'Nevermind',
+        format: 'cd',
+        purchasePrice: 6,
+        currency: 'CAD',
+        estimatedValue: 18,
+        priceCurrency: 'CAD',
+      }),
+    ];
+
+    render(
+      <CurrencyProvider>
+        <I18nProvider>
+          <CollectionPage
+            items={items}
+            isOnline
+            onNavigate={vi.fn()}
+            onUpdateItem={vi.fn()}
+            onDeleteItem={vi.fn()}
+            onCoversUpdated={vi.fn()}
+            onToast={vi.fn()}
+          />
+        </I18nProvider>
+      </CurrencyProvider>,
+    );
+
+    const spentCard = screen.getByTestId('collection-kpi-spent');
+    const refCard = screen.getByTestId('collection-kpi-ref-value');
+
+    // Combined totals initially: Spent = 15 + 6 = CA$21, Ref. Value = 42 + 18 = CA$60
+    expect(spentCard.textContent).toContain('CA$21');
+    expect(refCard.textContent).toContain('CA$60');
+
+    // Individual cards show both paid & reference prices
+    expect(screen.getByText('CA$15')).toBeTruthy();
+    expect(screen.getByLabelText('Ref. Value: CA$42')).toBeTruthy();
+    expect(screen.getByText('CA$6')).toBeTruthy();
+    expect(screen.getByLabelText('Ref. Value: CA$18')).toBeTruthy();
+
+    // Tapping Vinyls stat card filters both list AND Spent / Ref. Value to Vinyls only
+    const vinylStatBtn = screen.getByRole('button', { name: /1\s*Vinyls/i });
+    fireEvent.click(vinylStatBtn);
+    expect(spentCard.textContent).toContain('CA$15');
+    expect(refCard.textContent).toContain('CA$42');
+    expect(screen.queryByText('Nevermind')).toBeNull();
+
+    // Tapping CDs stat card filters both list AND Spent / Ref. Value to CDs only
+    const cdStatBtn = screen.getByRole('button', { name: /1\s*CDs/i });
+    fireEvent.click(cdStatBtn);
+    expect(spentCard.textContent).toContain('CA$6');
+    expect(refCard.textContent).toContain('CA$18');
+    expect(screen.queryByText('Moving Pictures')).toBeNull();
+    expect(screen.getByText('Nevermind')).toBeTruthy();
+
+    // Tapping Total restores combined totals
+    const totalStatBtn = screen.getByRole('button', { name: /2\s*Total/i });
+    fireEvent.click(totalStatBtn);
+    expect(spentCard.textContent).toContain('CA$21');
+    expect(refCard.textContent).toContain('CA$60');
   });
 });

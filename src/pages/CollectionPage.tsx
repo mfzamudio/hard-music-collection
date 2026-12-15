@@ -11,6 +11,7 @@ import {
   ScanBarcode,
   Search,
   Sparkles,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -91,6 +92,20 @@ export function CollectionPage({
     () => computeStats(items, { displayCurrency: currency, fxRates }),
     [items, currency, fxRates],
   );
+  const formatScopedItems = useMemo(
+    () => (formatFilter === 'all' ? items : items.filter((i) => i.format === formatFilter)),
+    [items, formatFilter],
+  );
+  const scopedStats = useMemo(
+    () => computeStats(formatScopedItems, { displayCurrency: currency, fxRates }),
+    [formatScopedItems, currency, fxRates],
+  );
+  const activeFormatSuffix =
+    formatFilter === 'vinyl'
+      ? ` · ${t('collection.statsVinyl')}`
+      : formatFilter === 'cd'
+        ? ` · ${t('collection.statsCd')}`
+        : '';
   const missingCoverCount = useMemo(
     () => items.filter((i) => !i.deletedAt && !i.coverImageUrl).length,
     [items],
@@ -172,25 +187,75 @@ export function CollectionPage({
 
   return (
     <div className="space-y-4">
-      {/* Stats Strip */}
-      <div className="grid grid-cols-4 gap-2">
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
-          <p className="text-lg font-bold text-zinc-100">{stats.total}</p>
-          <p className="text-[11px] text-zinc-400">{t('collection.statsTotal')}</p>
+      {/* Interactive Stats Strip: Clickable Format Counts + Filtered Financial Totals */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setFormatFilter('all')}
+            aria-pressed={formatFilter === 'all'}
+            className={`rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+              formatFilter === 'all'
+                ? 'border-zinc-500 bg-zinc-800/80 ring-1 ring-zinc-500/40'
+                : 'border-zinc-800/90 bg-zinc-900/70 hover:border-zinc-700'
+            }`}
+          >
+            <p className="text-lg font-bold text-zinc-100">{stats.total}</p>
+            <p className="text-[11px] text-zinc-400">{t('collection.statsTotal')}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFormatFilter((f) => (f === 'vinyl' ? 'all' : 'vinyl'))}
+            aria-pressed={formatFilter === 'vinyl'}
+            className={`rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+              formatFilter === 'vinyl'
+                ? 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/35'
+                : 'border-zinc-800/90 bg-zinc-900/70 hover:border-amber-500/40'
+            }`}
+          >
+            <p className="text-lg font-bold text-amber-400">{stats.vinyls}</p>
+            <p className="text-[11px] text-zinc-400">{t('collection.statsVinyl')}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFormatFilter((f) => (f === 'cd' ? 'all' : 'cd'))}
+            aria-pressed={formatFilter === 'cd'}
+            className={`rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+              formatFilter === 'cd'
+                ? 'border-sky-500 bg-sky-500/15 ring-1 ring-sky-500/35'
+                : 'border-zinc-800/90 bg-zinc-900/70 hover:border-sky-500/40'
+            }`}
+          >
+            <p className="text-lg font-bold text-sky-400">{stats.cds}</p>
+            <p className="text-[11px] text-zinc-400">{t('collection.statsCd')}</p>
+          </button>
         </div>
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
-          <p className="text-lg font-bold text-amber-400">{stats.vinyls}</p>
-          <p className="text-[11px] text-zinc-400">{t('collection.statsVinyl')}</p>
-        </div>
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
-          <p className="text-lg font-bold text-sky-400">{stats.cds}</p>
-          <p className="text-[11px] text-zinc-400">{t('collection.statsCd')}</p>
-        </div>
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-2.5 text-center">
-          <p className="text-lg font-bold text-emerald-400">
-            {formatMoney(stats.totalSpent, currency, { wholeOnly: true })}
-          </p>
-          <p className="text-[11px] text-zinc-400">{t('collection.statsSpent')}</p>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div
+            data-testid="collection-kpi-spent"
+            className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 px-3 py-2.5 text-center"
+          >
+            <p className="text-lg font-bold text-emerald-400 font-mono">
+              {formatMoney(scopedStats.totalSpent, currency, { wholeOnly: true })}
+            </p>
+            <p className="text-[11px] text-zinc-400">
+              {t('collection.statsSpent')}
+              {activeFormatSuffix}
+            </p>
+          </div>
+          <div
+            data-testid="collection-kpi-ref-value"
+            className="rounded-2xl border border-sky-500/25 bg-sky-500/5 px-3 py-2.5 text-center"
+          >
+            <p className="text-lg font-bold text-sky-400 font-mono">
+              {formatMoney(scopedStats.totalEstimatedValue, currency, { wholeOnly: true })}
+            </p>
+            <p className="text-[11px] text-zinc-400">
+              {t('collection.statsEstValue')}
+              {activeFormatSuffix}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -464,18 +529,48 @@ export function CollectionPage({
                   <p className="mt-0.5 truncate text-[11px] text-zinc-400">{item.artist}</p>
                 </div>
 
-                {(item.releaseYear || item.mediaCondition || item.purchasePrice !== undefined) && (
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-                    {item.releaseYear && <span className="text-zinc-400">{item.releaseYear}</span>}
-                    {item.mediaCondition && (
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-semibold text-zinc-300">
-                        {item.mediaCondition}
-                      </span>
+                {(item.releaseYear ||
+                  item.mediaCondition ||
+                  item.purchasePrice !== undefined ||
+                  item.estimatedValue !== undefined) && (
+                  <div className="mt-1 space-y-1 text-[10px]">
+                    {(item.releaseYear || item.mediaCondition) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.releaseYear && <span className="text-zinc-400">{item.releaseYear}</span>}
+                        {item.mediaCondition && (
+                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-semibold text-zinc-300">
+                            {item.mediaCondition}
+                          </span>
+                        )}
+                      </div>
                     )}
-                    {item.purchasePrice !== undefined && (
-                      <span className="ml-auto font-mono font-semibold text-emerald-400">
-                        {formatCompactPrice(item.purchasePrice, item.currency)}
-                      </span>
+                    {(item.purchasePrice !== undefined || item.estimatedValue !== undefined) && (
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        {item.purchasePrice !== undefined && (
+                          <span
+                            title={t('detail.paid')}
+                            className="font-mono font-semibold text-emerald-400"
+                          >
+                            {formatCompactPrice(item.purchasePrice, item.currency)}
+                          </span>
+                        )}
+                        {item.estimatedValue !== undefined && (
+                          <span
+                            title={t('collection.statsEstValue')}
+                            aria-label={`${t('collection.statsEstValue')}: ${formatCompactPrice(
+                              item.estimatedValue,
+                              item.priceCurrency || item.currency,
+                            )}`}
+                            className="ml-auto inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1.5 py-0.5 font-mono font-semibold text-sky-300 ring-1 ring-sky-500/25"
+                          >
+                            <TrendingUp className="h-2.5 w-2.5 shrink-0 text-sky-400" />
+                            {formatCompactPrice(
+                              item.estimatedValue,
+                              item.priceCurrency || item.currency,
+                            )}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -535,8 +630,27 @@ export function CollectionPage({
                     </span>
                   )}
                   {item.purchasePrice !== undefined && (
-                    <span className="font-mono font-semibold text-emerald-400">
+                    <span
+                      title={t('detail.paid')}
+                      className="font-mono font-semibold text-emerald-400"
+                    >
                       {formatCompactPrice(item.purchasePrice, item.currency)}
+                    </span>
+                  )}
+                  {item.estimatedValue !== undefined && (
+                    <span
+                      title={t('collection.statsEstValue')}
+                      aria-label={`${t('collection.statsEstValue')}: ${formatCompactPrice(
+                        item.estimatedValue,
+                        item.priceCurrency || item.currency,
+                      )}`}
+                      className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/15 px-1.5 py-0.5 font-mono font-semibold text-sky-300 ring-1 ring-sky-500/25"
+                    >
+                      <TrendingUp className="h-3 w-3 shrink-0 text-sky-400" />
+                      {formatCompactPrice(
+                        item.estimatedValue,
+                        item.priceCurrency || item.currency,
+                      )}
                     </span>
                   )}
                   {item.catalogNumber && (

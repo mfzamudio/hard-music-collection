@@ -66,6 +66,7 @@
     "statsVinyl": "Vinilos",
     "statsCd": "CDs",
     "statsSpent": "Invertido",
+    "statsEstValue": "Valor Ref.",
     "emptyTitle": "Tu colección está vacía",
     "emptySubtitle": "Escanea un código de barras, fotografía una portada vintage con IA o agrega un disco manualmente.",
     "noResults": "No hay discos que coincidan con tu búsqueda.",
@@ -295,7 +296,9 @@
     "clearLocal": "Vaciar Base Local",
     "confirmClearLocal": "¿Borrar todos los discos locales de este dispositivo? Asegúrate de tener respaldo en Google Drive o JSON primero.",
     "hapticsTitle": "Vibración del Escáner",
-    "hapticsDesc": "Vibrar al detectar un código de barras."
+    "hapticsDesc": "Vibrar al detectar un código de barras.",
+    "showSecret": "Mostrar",
+    "hideSecret": "Ocultar"
   },
   "stats": {
     "title": "Analítica y Estadísticas",

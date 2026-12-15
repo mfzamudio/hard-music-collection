@@ -60,13 +60,18 @@ This file preserves verified architectural decisions, live production details, a
 9. **Vinyl Side Discrimination (`Side A/B` vs. `Side 1–4` vs. CD `Disc 1/2`):**
    - Preserve `TrackItem.sideLabel` across Wikipedia `<table class="tracklist">`, Gemini AI tracklist photo extraction, and `backupExport.ts` JSON import/export. Single Vinyl LPs render `Side A`/`Side B` (`Lado A`/`Lado B`), multi-LP/2xLP/Box Sets render `Side 1`–`Side 4`, and multi-CDs render `Disc 1`/`Disc 2`.
 10. **PWA Auto-Updates Without Reinstall:**
-    - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`) in `vite.config.ts` to keep all chunks under Vite's 500 kB warning limit. On Android PWA, close from recent apps and reopen to activate a freshly downloaded Service Worker.
+    - `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with manual vendor chunks (`react`, `dexie`, `zxing`, `geo`, `icons`) in `vite.config.ts` to keep all chunks well under Vite's 500 kB warning limit. On Android PWA, close from recent apps and reopen to activate a freshly downloaded Service Worker.
 11. **Android Camera2 `applyConstraints` Replaces Active Constraints (Zoom Drops Autofocus!):**
     - Calling `track.applyConstraints({ advanced: [{ zoom }] })` alone on Android Chrome drops `focusMode: 'continuous'` (and `torch`), leaving zoomed frames permanently out of focus.
     - **Rule:** Always send combined constraints via `buildCombinedCameraConstraints` (`focusMode` + `zoom` + `torch`), trigger a debounced AF re-lock after zoom settles, check `BarcodeDetector.getSupportedFormats()`, and run hybrid decoding (center ROI crop + native `BarcodeDetector` + ZXing `TRY_HARDER` co-decoder + rear lens switcher).
 12. **Discogs API Supports Browser CORS Directly (`OPTIONS 204`, `ACAO: *`), but `price_suggestions` Requires Seller Currency:**
     - Verified live: `api.discogs.com` (`/database/search`, `/marketplace/stats/{id}`, `/marketplace/price_suggestions/{id}`) returns `OPTIONS 204` with `Access-Control-Allow-Origin: *` and allows `authorization` header. No proxy server is needed by default (keep optional Base URL override in Settings).
-    - **Rule:** Always query `price_suggestions` AND `marketplace/stats` in parallel (`Promise.allSettled`) so accounts without Discogs Seller currency configured seamlessly fall back to `lowest_price`. Keep Discogs PAT strictly in device `localStorage` (`hmc_discogs_token`), never committed or synced.
+    - **Rule:** Always query `price_suggestions` AND `marketplace/stats?curr_abbr={targetCurrency}` in parallel (`Promise.allSettled`) so accounts without Discogs Seller currency configured seamlessly fall back to `lowest_price` (and flag `suggestionsAuthRequired: true` so the UI guides the user to `https://www.discogs.com/settings/seller`). Keep Discogs PAT strictly in device `localStorage` (`hmc_discogs_token`), never committed or synced.
+13. **Multi-Currency Conversion & Legacy Purchase-Price Safety:**
+    - Discogs `/marketplace/stats` honors `curr_abbr` across 12 currencies (`CAD`, `USD`, `EUR`, `GBP`, `MXN`, `AUD`, `JPY`, `CHF`, `BRL`, `NZD`, `SEK`, `ZAR`), whereas `/marketplace/price_suggestions` always returns values in the Discogs seller account's configured currency.
+    - **Rule:** Convert foreign currencies using cached daily ECB FX rates from `https://api.frankfurter.dev/v1/latest?base=USD` (`CORS: *`, $0, 24h TTL, stale-cache fallback offline; NEVER invent hardcoded FX rates). Never silently multiply legacy `purchasePrice` values when a user changes preferred currency; offer the explicit `relabelExistingPurchaseCurrencies()` action in Settings instead.
+14. **Masked Settings Credentials With Show/Hide Eye Toggles:**
+    - Keep all three credential inputs in `SettingsPage` (Google OAuth Web Client ID, Gemini API Key, Discogs PAT) masked by default (`type="password"`, `autoComplete="off"`, `spellCheck={false}`) with independent show/hide eye buttons for screenshot/shoulder-surfing privacy and reduced Android autofill interference.
 
 ---
 
@@ -75,7 +80,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 15 test files / 60 tests)
+npm run test    # Vitest suite (currently 15 test files / 61 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -94,13 +99,13 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/v111VisualStats.test.tsx` — DonutChart slice grouping & SVG arcs, uncapped `allCountries` analytics, ISO numeric→alpha-2 world map projection, and interactive StatsPage charts/map.
 - `tests/discogsPricing.test.tsx` — Discogs Goldmine price suggestion normalization/condition selection, release search scoring, `price_suggestions`→`lowest_price` fallback, `ItemForm` live grade recalculation & manual override, and JSON backup round-trip.
 - `tests/i18nParity.test.tsx` — 100% recursive key parity across `en.json`/`es.json`/`fr.json`, `EN`→`ES`→`FR` switcher, and French vinyl (`Face A`/`Face B`) & CD (`Disque`) labels.
-- `tests/multiCurrencyValuation.test.tsx` — Intermediate statistical median across Discogs `price_suggestions`, `curr_abbr` + ECB FX conversion (`USD`→`CAD`), Seller Settings `401` detection, multi-currency analytics, safe bulk purchase currency relabeling, CollectionPage 1-tap missing-price backfill button, and SettingsPage currency selector.
+- `tests/multiCurrencyValuation.test.tsx` — Intermediate statistical median across Discogs `price_suggestions`, `curr_abbr` + ECB FX conversion (`USD`→`CAD`), Seller Settings `401` detection, multi-currency analytics, safe bulk purchase currency relabeling, CollectionPage 1-tap missing-price backfill button, interactive Vinyls/CDs-filtered `Spent` + `Ref. Value` KPIs & dual-price cards, SettingsPage currency selector, and masked credential eye toggles.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v2.2.0` (`package.json`) — Multi-Currency (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) + Intermediate/Median Discogs Valuation + Collection-Home 1-Tap Price Backfill + Trilingual (`EN`/`ES`/`FR`) Suite at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v2.2.1` (`package.json`) — Multi-Currency (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) + Intermediate/Median Discogs Valuation + Collection-Home 1-Tap Price Backfill + Interactive Filtered Inventory KPIs (`Spent` & `Ref. Value` + dual-price cards) + Masked Settings Credentials with Eye Toggles + Trilingual (`EN`/`ES`/`FR`) Suite at `https://mzamudio.com/hard-music-collection/`.
   - **Multi-Currency (`currency.ts` + `CurrencyProvider`)**: preferred currency selector in Settings (all 12 Discogs currencies), per-item purchase currency dropdown in `ItemForm`, live cached daily ECB FX rates via Frankfurter API (`api.frankfurter.dev`, $0, no API key), automatic FX conversion in Discogs valuations & `StatsPage` KPIs, and safe 1-tap bulk currency relabeling for existing records without altering numeric amounts.
   - **Collection-Home 1-Tap Missing Price Backfill + Intermediate Median Valuation**: prominent 1-tap *"Fetch Missing Reference Values"* button right beside *"Fetch Missing Covers"* on `CollectionPage`, statistical median (`discogs_median`) across Discogs Goldmine `price_suggestions` when ungraded (neither lowest nor highest), native `curr_abbr` support, and clear Seller Settings guidance when Discogs returns `401` on `price_suggestions`.
   - **Trilingual UI (`EN` / `ES` / `FR`)**: full French dictionary (`fr.json`), browser auto-detection, header cycle (`EN`→`ES`→`FR`), 3-way selector in Settings & drawer, French vinyl sides (`Face A`/`Face B`, `Face 1–4`, `Disque 1`), and French localized world map countries.
@@ -115,4 +120,11 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
   - **AI photo tracklist extraction** (back cover / Side A & Side B vinyl labels with append-side support).
   - **On-demand song lyrics viewer** (`LRCLIB` + `lyrics.ovh` + web fallback).
   - Offline-first `IndexedDB` + Google Drive LWW cloud sync (`drive.file`), Analytics tab + 30-column BI CSV/NDJSON exports, EN/ES bilingual UI.
-- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) — start with remaining v1.x items (offline Workbox artwork caching, batch tracklist backfill, currency selector, wantlist) or v2.0 Discogs API automated reference pricing / v2.5 DuckDB-WASM SQL explorer.
+- **Release History (Recent Milestones):**
+  - `v2.2.1` — Dual-price inventory cards (paid + reference value in Grid & List), interactive clickable `Total` / `Vinyls` / `CDs` cards dynamically filtering side-by-side `Spent` & `Ref. Value` totals, and masked Settings credentials (Google OAuth Client ID, Gemini Key, Discogs Token) with show/hide eye toggles.
+  - `v2.2.0` — 12-currency multi-currency support (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) with cached daily ECB FX (`api.frankfurter.dev`), statistical intermediate median (`discogs_median`) across Discogs `price_suggestions`, Collection-home 1-tap **Fetch Missing Reference Values** backfill, Seller Settings `401` guidance, and safe bulk purchase-currency relabeling.
+  - `v2.1.0` — Full trilingual UI (`EN` / `ES` / `FR`) with `tests/i18nParity.test.tsx` 100% key parity enforcement.
+  - `v2.0.0` — Automated Discogs reference pricing (BYOK, direct browser CORS) + animated README demo GIFs.
+  - `v1.11.0` — Interactive SVG Donut charts + offline Natural Earth World Choropleth map (`world-atlas` + `d3-geo`).
+  - `v1.10.0` — Top-left hamburger navigation drawer (`☰`), About & Feedback page, and Dark / Daily (Light) / System theme switcher.
+- **Next planned milestones:** Tracked in [ROADMAP.md](./ROADMAP.md) — start with remaining v1.x/v2.0 items (offline Workbox artwork caching, batch tracklist backfill, Wantlist / Grail Tracker, exact pressing/matrix picker, automated Treasure ROI scoring) or v2.5 DuckDB-WASM SQL explorer & BI starter notebooks.

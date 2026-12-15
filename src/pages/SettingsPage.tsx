@@ -7,6 +7,8 @@ import {
   DollarSign,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
   Info,
   KeyRound,
@@ -124,11 +126,14 @@ export function SettingsPage({
 
   const [driveClientId, setDriveClientIdState] = useState(getGoogleClientId);
   const [driveLinked, setDriveLinked] = useState(isDriveLinked);
+  const [showDriveClientId, setShowDriveClientId] = useState(false);
   const [geminiKey, setGeminiKeyState] = useState(getGeminiApiKey);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
   const [geminiModel, setGeminiModelState] = useState(getGeminiModelId);
   const [testingGemini, setTestingGemini] = useState(false);
   const [geminiFeedback, setGeminiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [discogsToken, setDiscogsTokenState] = useState(getDiscogsToken);
+  const [showDiscogsToken, setShowDiscogsToken] = useState(false);
   const [discogsBaseUrl, setDiscogsBaseUrlState] = useState(getDiscogsApiBaseUrl);
   const [testingDiscogs, setTestingDiscogs] = useState(false);
   const [discogsFeedback, setDiscogsFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -411,13 +416,26 @@ export function SettingsPage({
 
         <div>
           <label className="mb-1 block text-xs text-zinc-300">{t('settings.driveClientId')}</label>
-          <input
-            type="text"
-            value={driveClientId}
-            onChange={(e) => handleSaveDriveClientId(e.target.value)}
-            placeholder={t('settings.driveClientIdPlaceholder')}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
-          />
+          <div className="relative">
+            <input
+              type={showDriveClientId ? 'text' : 'password'}
+              value={driveClientId}
+              onChange={(e) => handleSaveDriveClientId(e.target.value)}
+              placeholder={t('settings.driveClientIdPlaceholder')}
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-10 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowDriveClientId((v) => !v)}
+              aria-label={`${showDriveClientId ? t('settings.hideSecret') : t('settings.showSecret')}: ${t('settings.driveClientId')}`}
+              aria-pressed={showDriveClientId}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 transition hover:text-zinc-100"
+            >
+              {showDriveClientId ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           <p className="mt-1 text-[11px] text-zinc-500">{t('settings.driveClientIdHint')}</p>
         </div>
 
@@ -472,13 +490,26 @@ export function SettingsPage({
         <div className="space-y-2.5">
           <div>
             <label className="mb-1 block text-xs text-zinc-300">{t('settings.geminiKey')}</label>
-            <input
-              type="password"
-              value={geminiKey}
-              onChange={(e) => setGeminiKeyState(e.target.value)}
-              placeholder={t('settings.geminiKeyPlaceholder')}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-amber-500 focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type={showGeminiKey ? 'text' : 'password'}
+                value={geminiKey}
+                onChange={(e) => setGeminiKeyState(e.target.value)}
+                placeholder={t('settings.geminiKeyPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-10 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowGeminiKey((v) => !v)}
+                aria-label={`${showGeminiKey ? t('settings.hideSecret') : t('settings.showSecret')}: ${t('settings.geminiKey')}`}
+                aria-pressed={showGeminiKey}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 transition hover:text-zinc-100"
+              >
+                {showGeminiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -575,13 +606,26 @@ export function SettingsPage({
         <div className="space-y-2.5">
           <div>
             <label className="mb-1 block text-xs text-zinc-300">{t('settings.discogsToken')}</label>
-            <input
-              type="password"
-              value={discogsToken}
-              onChange={(e) => setDiscogsTokenState(e.target.value)}
-              placeholder={t('settings.discogsTokenPlaceholder')}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type={showDiscogsToken ? 'text' : 'password'}
+                value={discogsToken}
+                onChange={(e) => setDiscogsTokenState(e.target.value)}
+                placeholder={t('settings.discogsTokenPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-10 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowDiscogsToken((v) => !v)}
+                aria-label={`${showDiscogsToken ? t('settings.hideSecret') : t('settings.showSecret')}: ${t('settings.discogsToken')}`}
+                aria-pressed={showDiscogsToken}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 transition hover:text-zinc-100"
+              >
+                {showDiscogsToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div>

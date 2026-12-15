@@ -67,18 +67,20 @@ Google Drive sync stores a single `hard-music-collection.json` file in your pers
 
 ---
 
-## 4. Configure Automated Reference Pricing (Discogs BYOK — Free)
+## 4. Configure Automated Reference Pricing & Multi-Currency (Discogs BYOK — Free)
 
-**Hard Music Collection v2.0+** calls `api.discogs.com` directly from your browser (`CORS: *`, $0/month, no proxy server required) to auto-populate market reference prices during scanning and batch valuation.
+**Hard Music Collection v2.2+** calls `api.discogs.com` directly from your browser (`CORS: *`, $0/month, no proxy server required) and uses free daily ECB exchange rates (`api.frankfurter.dev`) to auto-populate market reference prices in your preferred currency (`CAD`, `USD`, `EUR`, `GBP`, `MXN`, and 7 more).
 
-1. Log into your free Discogs account and open [Discogs Developer Settings](https://www.discogs.com/settings/developers).
-2. Click **Generate new token** and copy your Personal Access Token.
-3. *(Optional, for condition-graded median prices)* In your Discogs account **Seller Settings**, set your preferred currency (e.g., `USD`) so Discogs enables `/marketplace/price_suggestions` (if unset, the app automatically falls back to `/marketplace/stats` `lowest_price`).
-4. In the app, go to **Settings → Discogs Reference Pricing (BYOK)**:
-   - Paste your token (stored strictly in local browser storage on your device — never committed or synced).
+1. **Choose your preferred currency:** Open **Settings → Currency / Multi-Currency** and select your local currency (e.g., `CAD`).
+   - If you previously logged purchase prices in your local currency while the app defaulted to `USD`, tap **Apply Currency Tag to Existing Records** to update only the currency label without altering any numeric amounts.
+2. Log into your free Discogs account and open [Discogs Developer Settings](https://www.discogs.com/settings/developers).
+3. Click **Generate new token** and copy your Personal Access Token.
+4. *(Recommended for intermediate/median prices)* Open [Discogs Seller Settings](https://www.discogs.com/settings/seller) and save your default currency (e.g., `CAD` or `USD` — free, no items need to be listed for sale). This unlocks Discogs `/marketplace/price_suggestions` so the app loads the **intermediate median** (or exact Goldmine condition price) instead of falling back to only `/marketplace/stats` `lowest_price`.
+5. In the app, go to **Settings → Discogs Reference Pricing (BYOK)**:
+   - Paste your token (all credential fields in Settings — Google Client ID, Gemini Key, Discogs Token — are masked by default with an eye button to show/hide; keys stay strictly in device `localStorage`).
    - Leave the API Base URL at its default (`https://api.discogs.com`), or point it to a custom Cloudflare Worker proxy if ever needed.
    - Tap **Test Connection** to verify and save.
-5. **Valuing Existing Records:** Open the **Stats** tab and tap **Fetch Missing Prices** under **Automated Reference Valuation (Discogs)** to populate reference values across your collection safely within Discogs' 60 req/min rate limit.
+6. **Valuing Existing Records:** Tap **Fetch Missing Reference Values** directly on the **Collection** home screen (right under **Fetch Missing Covers**), or open **Stats** to run **Fetch Missing Prices** / **Refresh All Prices** safely within Discogs' 60 req/min rate limit.
 
 ---
 

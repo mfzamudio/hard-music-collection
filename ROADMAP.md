@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v2.0.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v2.2.1** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -37,7 +37,7 @@ This roadmap tracks planned enhancements after the live **v2.0.0** release (`htt
 - [x] **Barcode Scanner Autofocus & Hardware Zoom (Shipped in v1.8):** `1080p` rear camera capture with continuous autofocus, tap-to-refocus reticle, and hardware zoom controls (`1x` / `2x` / `3x` presets + continuous slider) for tiny CD/vinyl barcodes.
 - [ ] **Offline Artwork Runtime Caching:** Add Workbox `CacheFirst` runtime caching rules for `is*-ssl.mzstatic.com` and `coverartarchive.org` so previously viewed album covers also render in Airplane Mode.
 - [ ] **Batch Tracklist Backfill:** Extend the Collection/Stats backfill flow so records that already have covers can also batch-fetch missing tracklists in one tap.
-- [ ] **Configurable Currency Selector:** Support `USD`, `CAD`, `EUR`, `GBP`, and `COP` in Settings instead of defaulting to `USD`.
+- [x] **Configurable Multi-Currency Selector (Shipped in v2.2.0):** Supports all 12 Discogs currencies (`CAD`, `USD`, `EUR`, `GBP`, `MXN`, `AUD`, `JPY`, `CHF`, `BRL`, `NZD`, `SEK`, `ZAR`) with cached daily ECB FX rates (`api.frankfurter.dev`), per-item purchase currency, and safe 1-tap bulk currency relabeling for existing records.
 - [ ] **Wantlist ("Grail Tracker"):** Add an `Owned` vs. `Wantlist` status so scanning a record on your Wantlist triggers a dedicated celebratory alert in-store.
 - [x] **Manual Barcode Typing Fallback (Shipped in v1.9.1):** Allow typing a damaged/scratched barcode directly on the Scan screen if the camera cannot read a torn sticker.
 
@@ -50,6 +50,9 @@ This roadmap tracks planned enhancements after the live **v2.0.0** release (`htt
 - [x] **Discogs Personal Access Token (BYOK) (Shipped in v2.0.0):** Optional configuration in Settings with live **Test Connection** (`~60 req/min` authenticated), stored strictly in local device storage.
 - [x] **Automated Reference Price Lookup (with Optional Manual Override) (Shipped in v2.0.0):** Auto-populates `estimatedValue` from Discogs `/marketplace/price_suggestions` (Goldmine condition-graded median, dynamically updating when condition changes) with automatic `/marketplace/stats` (`lowest_price` + `num_for_sale`) fallback during barcode/AI scanning, 1-tap refresh in Detail modal, and throttled batch backfill in Stats — while keeping an optional manual override for rare or unlisted pressings.
 - [x] **In-App Marketplace Price Guide (Shipped in v2.0.0):** Displays `lowest_price`, `num_for_sale`, and community `have` / `want` demand ratio inside `ItemForm` and `ItemDetailModal`.
+- [x] **Trilingual UI Parity `EN / ES / FR` (Shipped in v2.1.0):** Full French dictionary (`fr.json`), browser auto-detection, header cycle (`EN`→`ES`→`FR`), localized vinyl side headers (`Face A`/`Face B`, `Disque`), and French world map country names enforced by `tests/i18nParity.test.tsx`.
+- [x] **Multi-Currency, Intermediate Median Valuation & Collection Backfill (Shipped in v2.2.0):** Statistical median (`discogs_median`) across Discogs Goldmine `price_suggestions` when ungraded, `curr_abbr` currency queries + cached daily ECB FX conversion (`api.frankfurter.dev`), prominent 1-tap **Fetch Missing Reference Values** button on Collection home, Seller Settings `401` guidance, and safe bulk purchase-currency relabeling in Settings.
+- [x] **Interactive Filtered Inventory KPIs, Dual-Price Cards & Masked Settings Credentials (Shipped in v2.2.1):** Side-by-side **Spent** & **Ref. Value** cards on Collection home that dynamically filter when tapping **Total / Vinyls / CDs**, paid + reference prices displayed on every grid & list card, and masked credential inputs (`type="password"`) with independent show/hide eye toggles in Settings.
 - [ ] **Exact Pressing Identification (Matrix/Runout):** Deepen pressing selection using matrix/runout etching and country/pressing picker UI.
 - [ ] **Automated "Treasure" Scoring:** Flag high-value finds automatically when Discogs market value significantly exceeds the thrift-store sticker price (`estimatedRoiPct >= userThreshold`).
 - [ ] **Two-Way Discogs Collection Import/Sync (Optional):** Import an existing Discogs collection into `IndexedDB` and optionally push new scans back to Discogs.
