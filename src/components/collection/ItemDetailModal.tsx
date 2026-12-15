@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Camera,
   Disc3,
+  DollarSign,
   ExternalLink,
   FileText,
   ImageIcon,
@@ -20,6 +21,10 @@ import { useI18n } from '../../i18n';
 import type { CollectionItem, CollectionItemDraft, TrackItem } from '../../types/collection';
 import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
+import {
+  fetchDiscogsReferencePrice,
+  isDiscogsConfigured,
+} from '../../services/discogsPricing';
 import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
 import {
   analyzeTracklistWithGemini,
@@ -59,6 +64,20 @@ export function ItemDetailModal({
   } | null>(null);
   const [tracks, setTracks] = useState<TrackItem[]>(item.tracklist ?? []);
   const [coverUrl, setCoverUrl] = useState<string | undefined>(item.coverImageUrl);
+  const [valuationState, setValuationState] = useState({
+    estimatedValue: item.estimatedValue,
+    priceSource: item.priceSource,
+    priceCurrency: item.priceCurrency ?? 'USD',
+    priceFetchedAt: item.priceFetchedAt,
+    discogsReleaseId: item.discogsReleaseId,
+    discogsUrl: item.discogsUrl,
+    discogsLowestPrice: item.discogsLowestPrice,
+    discogsNumForSale: item.discogsNumForSale,
+    discogsHave: item.discogsHave,
+    discogsWant: item.discogsWant,
+  });
+  const [refreshingPrice, setRefreshingPrice] = useState(false);
+  const [priceRefreshError, setPriceRefreshError] = useState<string | null>(null);
   const [loadingTracks, setLoadingTracks] = useState(false);
   const [scanningTracksAi, setScanningTracksAi] = useState(false);
   const [trackAiError, setTrackAiError] = useState<string | null>(null);
@@ -194,13 +213,73 @@ export function ItemDetailModal({
   };
 
   const discogsUrl =
-    item.discogsUrl ||
+    valuationState.discogsUrl ||
     buildDiscogsSearchUrl({
       artist: item.artist,
       title: item.title,
       catalogNumber: item.catalogNumber,
       barcode: item.barcode,
     });
+
+  const handleRefreshDiscogsPrice = async () => {
+    if (!isOnline || !isDiscogsConfigured() || refreshingPrice) return;
+    setRefreshingPrice(true);
+    setPriceRefreshError(null);
+    try {
+      const result = await fetchDiscogsReferencePrice(
+        {
+          artist: item.artist,
+          title: item.title,
+          barcode: item.barcode,
+          catalogNumber: item.catalogNumber,
+          format: item.format,
+          releaseYear: item.releaseYear,
+          mediaCondition: item.mediaCondition,
+        },
+        valuationState.discogsReleaseId,
+      );
+
+      if (!result) {
+        setPriceRefreshError(t('form.priceNotFound'));
+        return;
+      }
+
+      const nextVal = {
+        estimatedValue: result.estimatedValue ?? valuationState.estimatedValue,
+        priceSource: result.priceSource ?? valuationState.priceSource,
+        priceCurrency: result.priceCurrency,
+        priceFetchedAt: result.priceFetchedAt,
+        discogsReleaseId: result.discogsReleaseId,
+        discogsUrl: result.discogsUrl || valuationState.discogsUrl,
+        discogsLowestPrice: result.discogsLowestPrice,
+        discogsNumForSale: result.discogsNumForSale,
+        discogsHave: result.discogsHave ?? valuationState.discogsHave,
+        discogsWant: result.discogsWant ?? valuationState.discogsWant,
+      };
+      setValuationState(nextVal);
+
+      if (result.estimatedValue === undefined) {
+        setPriceRefreshError(t('form.priceNoMarketData'));
+      }
+
+      const now = new Date().toISOString();
+      await bulkPutItems([
+        {
+          ...item,
+          coverImageUrl: coverUrl,
+          tracklist: tracks.length > 0 ? tracks : item.tracklist,
+          ...nextVal,
+          updatedAt: now,
+        },
+      ]);
+      markPendingSync(true);
+      onTracklistCached?.();
+    } catch (err) {
+      setPriceRefreshError(err instanceof Error ? err.message : t('form.priceLookupError'));
+    } finally {
+      setRefreshingPrice(false);
+    }
+  };
 
   const loadTracklistFromWeb = async (force = false) => {
     if (!isOnline || loadingTracks) return;
@@ -305,7 +384,19 @@ export function ItemDetailModal({
               mediaCondition: item.mediaCondition ?? '',
               sleeveCondition: item.sleeveCondition ?? '',
               purchasePrice: item.purchasePrice !== undefined ? String(item.purchasePrice) : '',
-              estimatedValue: item.estimatedValue !== undefined ? String(item.estimatedValue) : '',
+              estimatedValue:
+                valuationState.estimatedValue !== undefined
+                  ? String(valuationState.estimatedValue)
+                  : '',
+              priceSource: valuationState.priceSource,
+              priceCurrency: valuationState.priceCurrency,
+              priceFetchedAt: valuationState.priceFetchedAt,
+              discogsReleaseId: valuationState.discogsReleaseId,
+              discogsUrl: valuationState.discogsUrl,
+              discogsLowestPrice: valuationState.discogsLowestPrice,
+              discogsNumForSale: valuationState.discogsNumForSale,
+              discogsHave: valuationState.discogsHave,
+              discogsWant: valuationState.discogsWant,
               storeName: item.storeName ?? '',
               isTreasure: Boolean(item.isTreasure),
               notes: item.notes ?? '',
@@ -394,10 +485,60 @@ export function ItemDetailModal({
                   <dd className="font-semibold text-emerald-300">${item.purchasePrice.toFixed(2)}</dd>
                 </div>
               )}
-              {item.estimatedValue !== undefined && (
+              {valuationState.estimatedValue !== undefined && (
                 <div>
                   <dt className="text-zinc-500">{t('detail.estValue')}</dt>
-                  <dd className="font-semibold text-sky-300">${item.estimatedValue.toFixed(2)}</dd>
+                  <dd className="font-semibold text-sky-300">
+                    ${valuationState.estimatedValue.toFixed(2)}{' '}
+                    <span className="text-[10px] font-normal text-zinc-400">
+                      {valuationState.priceCurrency}
+                    </span>
+                  </dd>
+                </div>
+              )}
+              {(valuationState.discogsLowestPrice !== undefined ||
+                valuationState.discogsHave !== undefined ||
+                valuationState.discogsWant !== undefined ||
+                (isOnline && isDiscogsConfigured())) && (
+                <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-2.5 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-300">
+                    <DollarSign className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                    {valuationState.discogsLowestPrice !== undefined ? (
+                      <span>
+                        {t('form.priceLowestShort')}:{' '}
+                        <strong className="text-sky-300">
+                          ${valuationState.discogsLowestPrice.toFixed(2)}
+                        </strong>
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400">{t('form.referencePriceTitle')}</span>
+                    )}
+                    {valuationState.discogsNumForSale !== undefined && (
+                      <span className="text-zinc-400">
+                        · {valuationState.discogsNumForSale} {t('form.priceForSale')}
+                      </span>
+                    )}
+                    {(valuationState.discogsHave !== undefined ||
+                      valuationState.discogsWant !== undefined) && (
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        · {valuationState.discogsHave ?? 0}/{valuationState.discogsWant ?? 0} H/W
+                      </span>
+                    )}
+                  </div>
+                  {isOnline && isDiscogsConfigured() && (
+                    <button
+                      type="button"
+                      disabled={refreshingPrice}
+                      onClick={() => void handleRefreshDiscogsPrice()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/25 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${refreshingPrice ? 'animate-spin' : ''}`} />
+                      {t('form.priceRefresh')}
+                    </button>
+                  )}
+                  {priceRefreshError && (
+                    <p className="w-full text-[11px] text-amber-300">{priceRefreshError}</p>
+                  )}
                 </div>
               )}
               {item.storeName && (

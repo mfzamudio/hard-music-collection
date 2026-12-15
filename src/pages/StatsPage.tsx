@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   BarChart3,
   Database,
+  DollarSign,
   Download,
   Globe2,
   Loader2,
@@ -23,6 +24,11 @@ import {
   enrichCollectionWithMusicBrainz,
   type EnrichmentProgress,
 } from '../services/globalEnrichment';
+import {
+  backfillDiscogsPrices,
+  isDiscogsConfigured,
+  type DiscogsBackfillProgress,
+} from '../services/discogsPricing';
 import { DonutChart, buildDonutSlices } from '../components/stats/DonutChart';
 import { WorldChoroplethMap } from '../components/stats/WorldChoroplethMap';
 
@@ -82,6 +88,8 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
   const [donutDim, setDonutDim] = useState<DonutDimension>('format');
   const [enriching, setEnriching] = useState(false);
   const [progress, setProgress] = useState<EnrichmentProgress | null>(null);
+  const [valuing, setValuing] = useState(false);
+  const [priceProgress, setPriceProgress] = useState<DiscogsBackfillProgress | null>(null);
 
   const scopedItems = useMemo(() => {
     if (formatFilter === 'all') return items;
@@ -94,6 +102,13 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
     () => items.filter((i) => !i.deletedAt && !i.enrichedAt).length,
     [items],
   );
+
+  const unvaluedCount = useMemo(
+    () => items.filter((i) => !i.deletedAt && i.estimatedValue === undefined).length,
+    [items],
+  );
+
+  const hasDiscogsToken = isDiscogsConfigured();
 
   const genreRows =
     genreView === 'local'
@@ -149,6 +164,26 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
       onToast(t('stats.enrichOffline'));
     } finally {
       setEnriching(false);
+    }
+  };
+
+  const handleBackfillPrices = async (forceRefresh: boolean) => {
+    if (!isOnline || !hasDiscogsToken || valuing) return;
+    setValuing(true);
+    setPriceProgress(null);
+    try {
+      const result = await backfillDiscogsPrices(items, {
+        forceRefresh,
+        onProgress: setPriceProgress,
+      });
+      if (result.valuedCount > 0) {
+        onDataEnriched();
+      }
+      onToast(`${t('stats.discogsValDone')} (${result.valuedCount})`);
+    } catch {
+      onToast(t('form.priceLookupError'));
+    } finally {
+      setValuing(false);
     }
   };
 
@@ -280,6 +315,69 @@ export function StatsPage({ items, isOnline, onDataEnriched, onToast }: StatsPag
           emptyText={t('stats.donutEmpty')}
           ariaLabel={t('stats.donutTitle')}
         />
+      </section>
+
+      {/* Discogs Automated Valuation Card */}
+      <section className="rounded-3xl border border-sky-500/30 bg-sky-500/10 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-sky-200">
+          <DollarSign className="h-4 w-4 text-sky-400" />
+          <span>{t('stats.discogsValTitle')}</span>
+        </div>
+        <p className="text-xs text-sky-200/80">{t('stats.discogsValDesc')}</p>
+
+        {!isOnline ? (
+          <div className="flex items-center gap-2 rounded-xl bg-zinc-950/60 px-3 py-2 text-xs text-amber-200">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>{t('stats.discogsValOffline')}</span>
+          </div>
+        ) : !hasDiscogsToken ? (
+          <p className="rounded-xl bg-zinc-950/60 px-3 py-2 text-xs text-zinc-300">
+            {t('form.priceNoTokenHint')}
+          </p>
+        ) : valuing && priceProgress ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-sky-200">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                {priceProgress.currentLabel || t('form.priceFetching')}
+              </span>
+              <span className="font-mono text-[11px]">
+                {priceProgress.completed}/{priceProgress.total}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-950/80">
+              <div
+                className="h-full rounded-full bg-sky-400 transition-all"
+                style={{
+                  width: `${Math.round((priceProgress.completed / Math.max(priceProgress.total, 1)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {unvaluedCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => void handleBackfillPrices(false)}
+                className="flex-1 rounded-xl bg-sky-500 px-3.5 py-2.5 text-xs font-bold text-zinc-950 transition hover:bg-sky-400 active:scale-[0.98]"
+              >
+                {t('stats.discogsValButton')} ({unvaluedCount})
+              </button>
+            ) : (
+              <p className="flex-1 self-center text-xs font-medium text-emerald-300">
+                {t('stats.discogsValUpToDate')}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleBackfillPrices(true)}
+              className="rounded-xl border border-sky-400/40 bg-zinc-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-zinc-900"
+            >
+              {t('stats.discogsValRefreshAll')}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Global Enrichment Card (MusicBrainz Open Data) */}

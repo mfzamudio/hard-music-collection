@@ -67,7 +67,22 @@ Google Drive sync stores a single `hard-music-collection.json` file in your pers
 
 ---
 
-## 4. Install & Update the PWA on Android
+## 4. Configure Automated Reference Pricing (Discogs BYOK — Free)
+
+**Hard Music Collection v2.0+** calls `api.discogs.com` directly from your browser (`CORS: *`, $0/month, no proxy server required) to auto-populate market reference prices during scanning and batch valuation.
+
+1. Log into your free Discogs account and open [Discogs Developer Settings](https://www.discogs.com/settings/developers).
+2. Click **Generate new token** and copy your Personal Access Token.
+3. *(Optional, for condition-graded median prices)* In your Discogs account **Seller Settings**, set your preferred currency (e.g., `USD`) so Discogs enables `/marketplace/price_suggestions` (if unset, the app automatically falls back to `/marketplace/stats` `lowest_price`).
+4. In the app, go to **Settings → Discogs Reference Pricing (BYOK)**:
+   - Paste your token (stored strictly in local browser storage on your device — never committed or synced).
+   - Leave the API Base URL at its default (`https://api.discogs.com`), or point it to a custom Cloudflare Worker proxy if ever needed.
+   - Tap **Test Connection** to verify and save.
+5. **Valuing Existing Records:** Open the **Stats** tab and tap **Fetch Missing Prices** under **Automated Reference Valuation (Discogs)** to populate reference values across your collection safely within Discogs' 60 req/min rate limit.
+
+---
+
+## 5. Install & Update the PWA on Android
 
 1. Open your deployed HTTPS URL (e.g., `https://mzamudio.com/hard-music-collection/`) in **Google Chrome on Android**.
 2. Tap Chrome's menu (**⋮**) → **Add to Home screen** → **Install** (or accept Chrome's install banner).

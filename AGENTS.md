@@ -27,6 +27,7 @@ This file preserves verified architectural decisions, live production details, a
 | **Camera Scanners** | `src/components/scanner/BarcodeScanner.tsx`, `CoverAIScanner.tsx`, `src/pages/ScanPage.tsx` | Barcode uses `1080p` rear camera, continuous autofocus (`focusMode: 'continuous'`), tap-to-refocus reticle, hardware zoom (`1x/2x/3x` presets + slider up to `5x`), native `BarcodeDetector` first, `@zxing/browser` fallback, optional torch & haptics. AI cover scanner supports **single or multi-record photos** (client-side 1280px JPEG → Gemini REST API returning `{ items: [...] }`) with a 1-by-1 review/import queue and live duplicate flags. |
 | **Gemini Vision (BYOK)** | `src/services/geminiVision.ts` | API key stored strictly in device `localStorage` (`hmc_gemini_api_key`), never committed or synced. Default model: **`gemini-3.5-flash-lite`**. Model ID MUST remain editable in Settings and sanitized via `normalizeGeminiModelId` (strips `models/` prefix). |
 | **Album Metadata, Covers, Tracklists & Lyrics** | `src/services/wikipedia.ts`, `src/services/coverArt.ts`, `src/services/musicBrainz.ts`, `src/services/lyrics.ts`, `ItemDetailModal.tsx`, `CoverPickerModal.tsx`, `LyricsModal.tsx` | Primary for AI cover scans & tracklist lookups: **Wikipedia API (`en` → `es`, `origin=*`, `CORS: *`)** parsing `.infobox-image img` + `<table class="tracklist">` / `<ol>` (authentic original LP covers + `sideLabel` Side A/B & Side 1–4 tracks). Primary for UPC barcodes & fallback/gap-fill: **iTunes Search & Lookup API**. On-demand song lyrics on track tap via **LRCLIB** (`CORS: *`) + **lyrics.ovh** fallback. |
+| **Discogs Reference Valuation (BYOK)** | `src/services/discogsPricing.ts`, `src/components/collection/ItemForm.tsx`, `src/components/collection/ItemDetailModal.tsx`, `src/pages/StatsPage.tsx`, `src/pages/SettingsPage.tsx` | Direct browser calls to `api.discogs.com` (`OPTIONS 204`, `ACAO: *`, `Authorization: Discogs token=...`) with optional custom proxy Base URL override. Prefers condition-graded `/marketplace/price_suggestions` (auto-recalculating when Goldmine condition changes) with automatic `/marketplace/stats` (`lowest_price` + `num_for_sale`) fallback, throttled batch backfill (`2.2s`), and optional manual override (`priceSource: 'manual'`). |
 | **Google Drive Sync** | `src/services/googleDriveSync.ts` | Client-side Google Identity Services (GIS) OAuth 2.0 + Drive API v3 using restricted scope `https://www.googleapis.com/auth/drive.file` on `hard-music-collection.json`. Deterministic Last-Write-Wins merge (`mergeCollections`) by `id` + `updatedAt` + `deletedAt`. |
 | **Analytics & Global Data** | `src/services/analyticsEngine.ts`, `src/services/globalEnrichment.ts`, `src/services/worldCountries.ts`, `src/components/stats/DonutChart.tsx`, `src/components/stats/WorldChoroplethMap.tsx`, `src/pages/StatsPage.tsx` | Transparent KPIs with explicit sample sizes (`pricedCount`, `valuedCount`, `gainPairCount`), interactive SVG Donut charts (Format/Genres/Condition/Stores), offline Natural Earth SVG World Choropleth map (`world-atlas` + `d3-geo` in dedicated `geo` chunk) over uncapped `allCountries`, MusicBrainz artist enrichment (`1.1s` throttle, deduplicated by unique artist), and 30-column Analytics CSV (UTF-8 BOM) + NDJSON exports. |
 | **Manual Backup** | `src/services/backupExport.ts` | Lossless JSON (`DriveSyncEnvelope`) and RFC-4180 CSV (UTF-8 BOM) export/import with `merge` and `replace` modes. Always preserve `tracklist` and global enrichment fields on import. |
@@ -63,6 +64,9 @@ This file preserves verified architectural decisions, live production details, a
 11. **Android Camera2 `applyConstraints` Replaces Active Constraints (Zoom Drops Autofocus!):**
     - Calling `track.applyConstraints({ advanced: [{ zoom }] })` alone on Android Chrome drops `focusMode: 'continuous'` (and `torch`), leaving zoomed frames permanently out of focus.
     - **Rule:** Always send combined constraints via `buildCombinedCameraConstraints` (`focusMode` + `zoom` + `torch`), trigger a debounced AF re-lock after zoom settles, check `BarcodeDetector.getSupportedFormats()`, and run hybrid decoding (center ROI crop + native `BarcodeDetector` + ZXing `TRY_HARDER` co-decoder + rear lens switcher).
+12. **Discogs API Supports Browser CORS Directly (`OPTIONS 204`, `ACAO: *`), but `price_suggestions` Requires Seller Currency:**
+    - Verified live: `api.discogs.com` (`/database/search`, `/marketplace/stats/{id}`, `/marketplace/price_suggestions/{id}`) returns `OPTIONS 204` with `Access-Control-Allow-Origin: *` and allows `authorization` header. No proxy server is needed by default (keep optional Base URL override in Settings).
+    - **Rule:** Always query `price_suggestions` AND `marketplace/stats` in parallel (`Promise.allSettled`) so accounts without Discogs Seller currency configured seamlessly fall back to `lowest_price`. Keep Discogs PAT strictly in device `localStorage` (`hmc_discogs_token`), never committed or synced.
 
 ---
 
@@ -71,7 +75,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 12 test files / 45 tests)
+npm run test    # Vitest suite (currently 13 test files / 50 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -88,12 +92,14 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/barcodeScanner.test.tsx` — Combined camera constraint preservation (`focusMode` + `zoom` + `torch`), center ROI crop bounds, BarcodeDetector format filtering, and manual barcode entry fallback.
 - `tests/v110NavigationTheme.test.tsx` — Theme mode resolution/cycling (`dark`/`light`/`system`), top-left hamburger drawer navigation to About, 5-icon bottom bar preservation, and About/Feedback links.
 - `tests/v111VisualStats.test.tsx` — DonutChart slice grouping & SVG arcs, uncapped `allCountries` analytics, ISO numeric→alpha-2 world map projection, and interactive StatsPage charts/map.
+- `tests/discogsPricing.test.tsx` — Discogs Goldmine price suggestion normalization/condition selection, release search scoring, `price_suggestions`→`lowest_price` fallback, `ItemForm` live grade recalculation & manual override, and JSON backup round-trip.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v1.11.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v2.0.0` (`package.json`) — Automated Discogs Reference Valuation + Full Visual Analytics & Mobile UX Suite at `https://mzamudio.com/hard-music-collection/`.
+  - **Automated Reference Valuation (`discogsPricing.ts`)**: direct browser Discogs API (BYOK PAT in Settings + Test Connection), auto-loading condition-graded reference prices on Barcode & AI Cover scans, dynamic recalculation on Goldmine grade tap, `lowest_price`/`num_for_sale`/`have & want` marketplace guide, 1-tap refresh in Detail modal, throttled batch valuation backfill in Stats, and optional manual override.
   - **Visual Analytics (`StatsPage`)**: interactive SVG **Pie / Donut charts** (Format, Genres, Condition, Stores) and an **offline Natural Earth World Choropleth Map** showing MusicBrainz artist origins across all countries (`allCountries`) with tap inspection & quick country chips.
   - **Top-left hamburger navigation drawer (`☰`)**, **About & Feedback page** (`mzamudio.com`, GitHub, GitHub Issues, `mailto:`), and **Dark / Daily (Light) / System theme switcher** next to language toggle (and in Settings/drawer).
   - `1080p` barcode scanning with combined AF+zoom+torch constraints, debounced AF re-lock on zoom, multi-lens switcher, hybrid `BarcodeDetector` + ZXing `TRY_HARDER` center-ROI decoding, and manual barcode entry fallback (iTunes UPC + MusicBrainz fallback).

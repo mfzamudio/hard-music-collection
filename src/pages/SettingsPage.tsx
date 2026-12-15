@@ -3,7 +3,9 @@ import {
   CheckCircle2,
   ChevronRight,
   Cloud,
+  DollarSign,
   Download,
+  ExternalLink,
   Globe,
   Info,
   KeyRound,
@@ -42,6 +44,14 @@ import {
   testGeminiConnection,
 } from '../services/geminiVision';
 import {
+  DEFAULT_DISCOGS_API_BASE,
+  getDiscogsApiBaseUrl,
+  getDiscogsToken,
+  setDiscogsApiBaseUrl,
+  setDiscogsToken,
+  testDiscogsConnection,
+} from '../services/discogsPricing';
+import {
   exportCollectionCsv,
   exportCollectionJson,
   importCollectionFromText,
@@ -77,6 +87,10 @@ export function SettingsPage({
   const [geminiModel, setGeminiModelState] = useState(getGeminiModelId);
   const [testingGemini, setTestingGemini] = useState(false);
   const [geminiFeedback, setGeminiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [discogsToken, setDiscogsTokenState] = useState(getDiscogsToken);
+  const [discogsBaseUrl, setDiscogsBaseUrlState] = useState(getDiscogsApiBaseUrl);
+  const [testingDiscogs, setTestingDiscogs] = useState(false);
+  const [discogsFeedback, setDiscogsFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(isHapticsEnabled);
@@ -130,6 +144,39 @@ export function SettingsPage({
     setGeminiKeyState('');
     setGeminiApiKey('');
     setGeminiFeedback(null);
+  };
+
+  const handleSaveDiscogs = () => {
+    setDiscogsToken(discogsToken);
+    setDiscogsApiBaseUrl(discogsBaseUrl || DEFAULT_DISCOGS_API_BASE);
+    setDiscogsFeedback({ ok: true, msg: t('settings.discogsSaved') });
+  };
+
+  const handleTestDiscogs = async () => {
+    if (!discogsToken.trim()) return;
+    setTestingDiscogs(true);
+    setDiscogsFeedback(null);
+    try {
+      await testDiscogsConnection(discogsToken, discogsBaseUrl || DEFAULT_DISCOGS_API_BASE);
+      setDiscogsToken(discogsToken);
+      setDiscogsApiBaseUrl(discogsBaseUrl || DEFAULT_DISCOGS_API_BASE);
+      setDiscogsFeedback({ ok: true, msg: t('settings.discogsTestOk') });
+    } catch (err) {
+      setDiscogsFeedback({
+        ok: false,
+        msg: err instanceof Error ? err.message : 'Connection failed',
+      });
+    } finally {
+      setTestingDiscogs(false);
+    }
+  };
+
+  const handleClearDiscogs = () => {
+    setDiscogsTokenState('');
+    setDiscogsToken('');
+    setDiscogsBaseUrlState(DEFAULT_DISCOGS_API_BASE);
+    setDiscogsApiBaseUrl(DEFAULT_DISCOGS_API_BASE);
+    setDiscogsFeedback(null);
   };
 
   const handleExportJson = async () => {
@@ -371,6 +418,96 @@ export function SettingsPage({
               className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300"
             >
               {t('settings.geminiClear')}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Discogs API Reference Pricing (BYOK) */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <DollarSign className="h-4 w-4 text-sky-400" />
+            <span>{t('settings.discogsTitle')}</span>
+          </div>
+          <a
+            href="https://www.discogs.com/settings/developers"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:text-sky-300"
+          >
+            {t('settings.discogsGetToken')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+        <p className="text-xs text-zinc-400">{t('settings.discogsDesc')}</p>
+
+        <div className="space-y-2.5">
+          <div>
+            <label className="mb-1 block text-xs text-zinc-300">{t('settings.discogsToken')}</label>
+            <input
+              type="password"
+              value={discogsToken}
+              onChange={(e) => setDiscogsTokenState(e.target.value)}
+              placeholder={t('settings.discogsTokenPlaceholder')}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-zinc-300">{t('settings.discogsBaseUrl')}</label>
+            <input
+              type="url"
+              value={discogsBaseUrl}
+              onChange={(e) => setDiscogsBaseUrlState(e.target.value)}
+              placeholder={DEFAULT_DISCOGS_API_BASE}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:border-sky-500 focus:outline-none"
+            />
+            <p className="mt-1 text-[11px] text-zinc-500">{t('settings.discogsBaseUrlHint')}</p>
+          </div>
+        </div>
+
+        {discogsFeedback && (
+          <div
+            className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+              discogsFeedback.ok
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+            }`}
+          >
+            {discogsFeedback.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            )}
+            <span>{discogsFeedback.msg}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleSaveDiscogs}
+            className="flex-1 rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-sky-400"
+          >
+            {t('settings.discogsSave')}
+          </button>
+          <button
+            type="button"
+            disabled={!discogsToken.trim() || testingDiscogs}
+            onClick={handleTestDiscogs}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            {testingDiscogs && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t('settings.discogsTest')}
+          </button>
+          {discogsToken && (
+            <button
+              type="button"
+              onClick={handleClearDiscogs}
+              className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300"
+            >
+              {t('settings.discogsClear')}
             </button>
           )}
         </div>

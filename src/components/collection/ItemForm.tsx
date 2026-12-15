@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Disc3, ExternalLink, ImageDown, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Disc3,
+  DollarSign,
+  ExternalLink,
+  ImageDown,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
   CD_SUBFORMATS,
@@ -9,9 +20,15 @@ import {
   type ItemSource,
   type MediaCondition,
   type MediaFormat,
+  type PriceSource,
   type TrackItem,
 } from '../../types/collection';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
+import {
+  fetchDiscogsReferencePrice,
+  isDiscogsConfigured,
+  pickSuggestedPriceForCondition,
+} from '../../services/discogsPricing';
 import { CoverPickerModal } from './CoverPickerModal';
 
 export interface ItemFormValues {
@@ -30,6 +47,16 @@ export interface ItemFormValues {
   sleeveCondition: MediaCondition | '';
   purchasePrice: string;
   estimatedValue: string;
+  priceSource?: PriceSource;
+  priceCurrency?: string;
+  priceFetchedAt?: string;
+  discogsReleaseId?: number;
+  discogsUrl?: string;
+  discogsLowestPrice?: number;
+  discogsNumForSale?: number;
+  discogsHave?: number;
+  discogsWant?: number;
+  priceSuggestions?: Partial<Record<MediaCondition, { value: number; currency: string }>>;
   storeName: string;
   isTreasure: boolean;
   notes: string;
@@ -53,6 +80,16 @@ export function createEmptyFormValues(partial?: Partial<ItemFormValues>): ItemFo
     sleeveCondition: '',
     purchasePrice: '',
     estimatedValue: '',
+    priceSource: undefined,
+    priceCurrency: 'USD',
+    priceFetchedAt: undefined,
+    discogsReleaseId: undefined,
+    discogsUrl: undefined,
+    discogsLowestPrice: undefined,
+    discogsNumForSale: undefined,
+    discogsHave: undefined,
+    discogsWant: undefined,
+    priceSuggestions: undefined,
     storeName: '',
     isTreasure: false,
     notes: '',
@@ -88,6 +125,11 @@ export function ItemForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [fetchingPrice, setFetchingPrice] = useState(false);
+  const [priceLookupMsg, setPriceLookupMsg] = useState<string | null>(null);
+  const [manualOverrideOpen, setManualOverrideOpen] = useState(
+    initialValues.priceSource === 'manual',
+  );
 
   useEffect(() => {
     setValues(initialValues);
@@ -99,6 +141,25 @@ export function ItemForm({
       if (key === 'format') {
         next.subFormat = val === 'vinyl' ? VINYL_SUBFORMATS[0] : CD_SUBFORMATS[0];
       }
+      // Dynamically adjust auto-loaded Discogs suggested price when the user picks a different Goldmine grade
+      if (
+        key === 'mediaCondition' &&
+        prev.priceSuggestions &&
+        prev.priceSource !== 'manual'
+      ) {
+        const picked = pickSuggestedPriceForCondition(
+          prev.priceSuggestions,
+          val as MediaCondition | '',
+        );
+        if (picked) {
+          next.estimatedValue = String(picked.value);
+          next.priceCurrency = picked.currency;
+          next.priceSource = 'discogs_suggested';
+        }
+      }
+      if (key === 'estimatedValue') {
+        next.priceSource = String(val).trim() ? 'manual' : undefined;
+      }
       onChange?.(next);
       return next;
     });
@@ -109,12 +170,70 @@ export function ItemForm({
     values.artist.trim() || values.title.trim() || values.barcode.trim() || values.catalogNumber.trim(),
   );
 
-  const discogsUrl = buildDiscogsSearchUrl({
-    artist: values.artist,
-    title: values.title,
-    catalogNumber: values.catalogNumber,
-    barcode: values.barcode,
-  });
+  const discogsUrl =
+    values.discogsUrl ||
+    buildDiscogsSearchUrl({
+      artist: values.artist,
+      title: values.title,
+      catalogNumber: values.catalogNumber,
+      barcode: values.barcode,
+    });
+
+  const hasDiscogsToken = isDiscogsConfigured();
+  const isOnlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
+
+  const handleFetchDiscogsPrice = async () => {
+    if (!canOpenDiscogs || !hasDiscogsToken || !isOnlineNow || fetchingPrice) return;
+    setFetchingPrice(true);
+    setPriceLookupMsg(null);
+    try {
+      const parsedYear = values.releaseYear.trim()
+        ? Number.parseInt(values.releaseYear.trim(), 10)
+        : undefined;
+      const result = await fetchDiscogsReferencePrice({
+        artist: values.artist,
+        title: values.title,
+        barcode: values.barcode,
+        catalogNumber: values.catalogNumber,
+        format: values.format,
+        releaseYear: parsedYear && Number.isFinite(parsedYear) ? parsedYear : undefined,
+        mediaCondition: values.mediaCondition,
+      });
+
+      if (!result) {
+        setPriceLookupMsg(t('form.priceNotFound'));
+        return;
+      }
+
+      setValues((prev) => {
+        const next: ItemFormValues = {
+          ...prev,
+          discogsReleaseId: result.discogsReleaseId,
+          discogsUrl: result.discogsUrl,
+          discogsLowestPrice: result.discogsLowestPrice,
+          discogsNumForSale: result.discogsNumForSale,
+          discogsHave: result.discogsHave,
+          discogsWant: result.discogsWant,
+          priceFetchedAt: result.priceFetchedAt,
+          priceCurrency: result.priceCurrency,
+          priceSuggestions: result.priceSuggestions ?? prev.priceSuggestions,
+          estimatedValue:
+            result.estimatedValue !== undefined ? String(result.estimatedValue) : prev.estimatedValue,
+          priceSource: result.priceSource ?? prev.priceSource,
+        };
+        onChange?.(next);
+        return next;
+      });
+      setManualOverrideOpen(false);
+      if (result.estimatedValue === undefined) {
+        setPriceLookupMsg(t('form.priceNoMarketData'));
+      }
+    } catch (err) {
+      setPriceLookupMsg(err instanceof Error ? err.message : t('form.priceLookupError'));
+    } finally {
+      setFetchingPrice(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,6 +264,17 @@ export function ItemForm({
         sleeveCondition: values.sleeveCondition || undefined,
         purchasePrice: parsedPrice !== undefined && Number.isFinite(parsedPrice) ? parsedPrice : undefined,
         estimatedValue: parsedEst !== undefined && Number.isFinite(parsedEst) ? parsedEst : undefined,
+        priceSource:
+          parsedEst !== undefined && Number.isFinite(parsedEst)
+            ? values.priceSource ?? 'manual'
+            : undefined,
+        priceCurrency: values.priceCurrency || 'USD',
+        priceFetchedAt: values.priceFetchedAt,
+        discogsReleaseId: values.discogsReleaseId,
+        discogsLowestPrice: values.discogsLowestPrice,
+        discogsNumForSale: values.discogsNumForSale,
+        discogsHave: values.discogsHave,
+        discogsWant: values.discogsWant,
         currency: 'USD',
         isTreasure: values.isTreasure,
         storeName: values.storeName.trim() || undefined,
@@ -309,6 +439,105 @@ export function ItemForm({
             />
           </div>
         </div>
+
+        {/* Automated Reference Price (Discogs API + Optional Manual Override) */}
+        <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-300">
+              <DollarSign className="h-3.5 w-3.5 text-sky-400" />
+              <span>{t('form.referencePriceTitle')}</span>
+              {values.priceSource && (
+                <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-300 border border-zinc-800">
+                  {values.priceSource === 'discogs_suggested'
+                    ? t('form.priceSourceSuggested')
+                    : values.priceSource === 'discogs_lowest'
+                      ? t('form.priceSourceLowest')
+                      : t('form.priceSourceManual')}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {canOpenDiscogs && hasDiscogsToken && isOnlineNow && (
+                <button
+                  type="button"
+                  disabled={fetchingPrice}
+                  onClick={() => void handleFetchDiscogsPrice()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/25 disabled:opacity-50"
+                >
+                  {fetchingPrice ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  {fetchingPrice ? t('form.priceFetching') : t('form.priceRefresh')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setManualOverrideOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
+              >
+                <Pencil className="h-3 w-3" />
+                {t('form.priceManualOverride')}
+              </button>
+            </div>
+          </div>
+
+          {values.estimatedValue ? (
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-base font-bold text-sky-300 font-mono">
+                ${Number.parseFloat(values.estimatedValue).toFixed(2)}{' '}
+                <span className="text-[11px] font-normal text-zinc-400">
+                  {values.priceCurrency || 'USD'}
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                {values.discogsLowestPrice !== undefined && (
+                  <span>
+                    {t('form.priceLowestShort')}: ${values.discogsLowestPrice.toFixed(2)}
+                  </span>
+                )}
+                {values.discogsNumForSale !== undefined && (
+                  <span>
+                    · {values.discogsNumForSale} {t('form.priceForSale')}
+                  </span>
+                )}
+                {(values.discogsHave !== undefined || values.discogsWant !== undefined) && (
+                  <span>
+                    · {values.discogsHave ?? 0}/{values.discogsWant ?? 0} H/W
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-[11px] text-zinc-400">
+              {hasDiscogsToken ? t('form.priceAutoEmpty') : t('form.priceNoTokenHint')}
+            </p>
+          )}
+
+          {priceLookupMsg && (
+            <p className="text-[11px] text-amber-300">{priceLookupMsg}</p>
+          )}
+
+          {manualOverrideOpen && (
+            <div className="pt-1">
+              <label className="mb-1 block text-[11px] text-zinc-400">
+                {t('form.estimatedValue')} ($)
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={values.estimatedValue}
+                onChange={(e) => updateField('estimatedValue', e.target.value)}
+                placeholder="35.00"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Zero-Cost Discogs Price Lookup & Official Cover Art Lookup */}
@@ -420,21 +649,6 @@ export function ItemForm({
                 );
               })}
             </div>
-          </div>
-
-          {/* Estimated Reference Value */}
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">{t('form.estimatedValue')} ($)</label>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={values.estimatedValue}
-              onChange={(e) => updateField('estimatedValue', e.target.value)}
-              placeholder="35.00"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
-            />
           </div>
 
           {/* Treasure Flag */}

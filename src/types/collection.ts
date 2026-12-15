@@ -4,6 +4,8 @@ export type MediaCondition = 'M' | 'NM' | 'VG+' | 'VG' | 'G+' | 'G' | 'F' | 'P';
 
 export type ItemSource = 'barcode' | 'ai_cover' | 'manual' | 'import';
 
+export type PriceSource = 'discogs_suggested' | 'discogs_lowest' | 'manual';
+
 export const GOLDMINE_CONDITIONS: MediaCondition[] = ['M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P'];
 
 export const VINYL_SUBFORMATS = [
@@ -50,6 +52,14 @@ export interface CollectionItem {
   purchasePrice?: number;
   currency?: string;
   estimatedValue?: number;
+  priceSource?: PriceSource;
+  priceCurrency?: string;
+  priceFetchedAt?: string;
+  discogsReleaseId?: number;
+  discogsLowestPrice?: number;
+  discogsNumForSale?: number;
+  discogsHave?: number;
+  discogsWant?: number;
   isTreasure?: boolean;
   storeName?: string;
   notes?: string;

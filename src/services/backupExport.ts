@@ -1,4 +1,10 @@
-import type { CollectionItem, DriveSyncEnvelope, MediaCondition, MediaFormat } from '../types/collection';
+import type {
+  CollectionItem,
+  DriveSyncEnvelope,
+  MediaCondition,
+  MediaFormat,
+  PriceSource,
+} from '../types/collection';
 import {
   listAllItemsWithTombstones,
   markPendingSync,
@@ -153,6 +159,34 @@ function hydrateImportedItem(raw: Record<string, unknown>): CollectionItem | nul
       purchasePrice: Number.isFinite(priceVal) ? priceVal : undefined,
       currency: raw.currency ? String(raw.currency) : 'USD',
       estimatedValue: Number.isFinite(estVal) ? estVal : undefined,
+      priceSource:
+        raw.priceSource === 'discogs_suggested' ||
+        raw.priceSource === 'discogs_lowest' ||
+        raw.priceSource === 'manual'
+          ? (raw.priceSource as PriceSource)
+          : undefined,
+      priceCurrency: raw.priceCurrency ? String(raw.priceCurrency) : undefined,
+      priceFetchedAt: raw.priceFetchedAt ? String(raw.priceFetchedAt) : undefined,
+      discogsReleaseId:
+        typeof raw.discogsReleaseId === 'number' && Number.isFinite(raw.discogsReleaseId)
+          ? raw.discogsReleaseId
+          : undefined,
+      discogsLowestPrice:
+        typeof raw.discogsLowestPrice === 'number' && Number.isFinite(raw.discogsLowestPrice)
+          ? raw.discogsLowestPrice
+          : undefined,
+      discogsNumForSale:
+        typeof raw.discogsNumForSale === 'number' && Number.isFinite(raw.discogsNumForSale)
+          ? raw.discogsNumForSale
+          : undefined,
+      discogsHave:
+        typeof raw.discogsHave === 'number' && Number.isFinite(raw.discogsHave)
+          ? raw.discogsHave
+          : undefined,
+      discogsWant:
+        typeof raw.discogsWant === 'number' && Number.isFinite(raw.discogsWant)
+          ? raw.discogsWant
+          : undefined,
       isTreasure: raw.isTreasure === true || String(raw.isTreasure).toLowerCase() === 'true',
       storeName: raw.storeName ? String(raw.storeName) : undefined,
       notes: raw.notes ? String(raw.notes) : undefined,

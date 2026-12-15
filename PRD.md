@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD): Hard Music Collection
 
-- **Document Version:** 1.6 (Production v1.11 — Visual Analytics, Theme Switcher, Navigation Drawer, About Page & Resilient Scanning)
+- **Document Version:** 2.0 (Production v2.0.0 — Automated Discogs Reference Valuation, Visual Analytics, Theme Switcher & Resilient Scanning)
 - **Status:** Implemented & Live on GitHub Pages
 - **Target Platform:** Android Mobile (Installable PWA hosted on GitHub Pages)
 - **Operating Cost Target:** $0 / month (100% static hosting + local `IndexedDB` + Google Drive sync + free-tier / BYOK APIs)

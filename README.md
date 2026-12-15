@@ -13,6 +13,14 @@
 
 ---
 
+## App Preview
+
+| Collection, Tracklists & Themes | Quick Entry, Duplicates & Pricing | Visual Analytics & World Map |
+| :---: | :---: | :---: |
+| ![Collection gallery, tracklist detail, Daily light theme, Spanish toggle and navigation drawer](./docs/media/collection-and-theme.gif) | ![Quick-entry form, live duplicate alerts, and Discogs reference pricing](./docs/media/quick-entry-and-duplicates.gif) | ![Interactive Donut charts and offline Natural Earth world map](./docs/media/visual-analytics.gif) |
+
+---
+
 ## Why This Exists
 
 Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—until you get home and realize you bought your second copy of an album you already own. Worse, vintage pressings from the 1950s–1970s rarely have barcodes, and record-store basements frequently have little or no cell reception.
@@ -24,7 +32,7 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 - **Official cover art, Vinyl side tracklists & on-demand lyrics:** automatically queries **Wikipedia (`en` → `es`, `origin=*`)** first for authentic original LP covers and **Side A / Side B** (or multi-LP **Side 1–4**) tracklists, gap-fills with **iTunes Search & Lookup API** (and MusicBrainz fallback), offers a visual **Cover Picker** (Wikipedia + iTunes + direct URL + compressed physical photo) and **AI back-cover/label tracklist photo scanning** (with same-photo retry), and loads **song lyrics on tap** via **LRCLIB** + **lyrics.ovh** ($0, no API key).
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
 - **Built-in Visual Analytics & Global Data Enrichment:** visualizes local collection KPIs with **interactive SVG Pie/Donut charts** (Format, Genres, Condition, Stores), an **offline Natural Earth World Choropleth Map** of MusicBrainz artist origins (`artistCountry`), decade/artist breakdowns, and exports denormalized 30-column **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
-- **Instant Discogs treasure check:** 1-tap external Discogs search pre-filled with the scanned barcode, artist, album, and catalog number.
+- **Automated Discogs reference pricing (BYOK, $0 direct CORS):** auto-populates market reference values during barcode & AI cover scanning using Discogs `/marketplace/price_suggestions` (dynamically updating with Goldmine condition) with automatic `/marketplace/stats` (`lowest_price` + `num_for_sale`) fallback, community `have/want` counts, 1-tap refresh, batch valuation backfill in Stats, and optional manual override for rare pressings.
 - **Mobile Navigation, Theme & Bilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, and runtime **English / Spanish (`EN` / `ES`)** toggle.
 
 ---
@@ -81,8 +89,9 @@ flowchart TD
 | **AI Cover Recognition** | Gemini Vision REST API (`gemini-3.5-flash-lite` default, configurable model ID, supports `AQ.` & `AIza` keys, 1-tap same-photo retry) |
 | **Album Metadata, Tracklists & Lyrics** | Wikipedia API (`en` → `es`, primary for LP covers & Side A/B / Side 1–4 tracklists) + iTunes Search & Lookup API (UPC barcode & gap-fill) + LRCLIB & lyrics.ovh (on-demand song lyrics, `CORS: *`) + MusicBrainz |
 | **Visual Analytics & Maps** | Custom SVG Donut/Pie charts + offline Natural Earth World Choropleth map (`d3-geo`, `topojson-client`, `world-atlas`) |
+| **Reference Valuation** | Direct Discogs API (`CORS: *`, BYOK Personal Access Token, condition-graded `price_suggestions` + `marketplace/stats` fallback, optional custom proxy URL) |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`12` suites / `45` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`13` suites / `50` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 
@@ -114,7 +123,7 @@ npm run preview
 
 ## Documentation
 
-- **[PRD.md](./PRD.md)** — Product Requirements Document (v1.6 / Production v1.11 scope, user flows, data schema, and verified API decisions).
+- **[PRD.md](./PRD.md)** — Product Requirements Document (v2.0 / Production v2.0.0 scope, user flows, data schema, and verified API decisions).
 - **[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md)** — Phased engineering architecture, module breakdown, and risk mitigations.
 - **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** — Step-by-step instructions to deploy to GitHub Pages, configure your free Google Drive OAuth Web Client ID, set up a Gemini API key, and install/update the PWA on Android.
 - **[ROADMAP.md](./ROADMAP.md)** — Planned post-v1 features (Discogs API pricing, Wantlist, DuckDB-WASM analytics, batch scanning, and multi-provider sync).

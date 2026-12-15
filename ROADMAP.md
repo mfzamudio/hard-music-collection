@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v1.11.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v2.0.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -43,14 +43,14 @@ This roadmap tracks planned enhancements after the live **v1.11.0** release (`ht
 
 ---
 
-## v2.0 — Discogs API Integration & Automated Reference Valuation
+## v2.0 — Discogs API Integration & Automated Reference Valuation (Core Shipped in v2.0.0)
 
-> **Architectural Prerequisite (Spike First):** Verify Discogs API browser CORS and custom `User-Agent` behavior at implementation time. If direct browser `fetch` is blocked for marketplace endpoints, deploy a minimal free-tier serverless proxy (**Cloudflare Workers** free tier, $0/month) to inject headers/CORS cleanly without storing user data.
+> **Verified Live (v2.0.0):** `api.discogs.com` returns `OPTIONS 204` with `Access-Control-Allow-Origin: *` and allows `Authorization: Discogs token=...` directly from browser clients on `https://mzamudio.com` — zero proxy server required by default, with an optional Base URL override in Settings if a Cloudflare Worker proxy is ever needed.
 
-- [ ] **Discogs Personal Access Token (BYOK):** Optional configuration in Settings to authenticate against Discogs API (`~60 req/min` authenticated — verify current limits in Discogs API docs).
-- [ ] **Automated Reference Price Lookup (with Optional Manual Override):** Auto-populate `estimatedValue` from Discogs marketplace data (`lowest_price`, median sales price, or condition-based price suggestion) during barcode/AI scanning and via 1-tap refresh / batch backfill, storing source + fetch timestamp while keeping an optional manual override for rare or unlisted pressings.
-- [ ] **Exact Pressing Identification:** Search by barcode, catalog number, and matrix/runout etching to identify exact country, year, and pressing variant.
-- [ ] **In-App Marketplace Price Guide:** Display `lowest_price`, median sales price, and community `have` / `want` demand ratio right inside the Scan Result Card and Item Detail Modal.
+- [x] **Discogs Personal Access Token (BYOK) (Shipped in v2.0.0):** Optional configuration in Settings with live **Test Connection** (`~60 req/min` authenticated), stored strictly in local device storage.
+- [x] **Automated Reference Price Lookup (with Optional Manual Override) (Shipped in v2.0.0):** Auto-populates `estimatedValue` from Discogs `/marketplace/price_suggestions` (Goldmine condition-graded median, dynamically updating when condition changes) with automatic `/marketplace/stats` (`lowest_price` + `num_for_sale`) fallback during barcode/AI scanning, 1-tap refresh in Detail modal, and throttled batch backfill in Stats — while keeping an optional manual override for rare or unlisted pressings.
+- [x] **In-App Marketplace Price Guide (Shipped in v2.0.0):** Displays `lowest_price`, `num_for_sale`, and community `have` / `want` demand ratio inside `ItemForm` and `ItemDetailModal`.
+- [ ] **Exact Pressing Identification (Matrix/Runout):** Deepen pressing selection using matrix/runout etching and country/pressing picker UI.
 - [ ] **Automated "Treasure" Scoring:** Flag high-value finds automatically when Discogs market value significantly exceeds the thrift-store sticker price (`estimatedRoiPct >= userThreshold`).
 - [ ] **Two-Way Discogs Collection Import/Sync (Optional):** Import an existing Discogs collection into `IndexedDB` and optionally push new scans back to Discogs.
 

@@ -13,6 +13,11 @@ import type { CollectionItem, CollectionItemDraft } from '../types/collection';
 import { findDuplicates } from '../services/duplicateDetector';
 import { lookupBarcodeMetadata } from '../services/musicBrainz';
 import { fetchAlbumTracklist } from '../services/coverArt';
+import {
+  fetchDiscogsReferencePrice,
+  isDiscogsConfigured,
+  type DiscogsValuationResult,
+} from '../services/discogsPricing';
 import type { GeminiCoverResult } from '../services/geminiVision';
 import { BarcodeScanner } from '../components/scanner/BarcodeScanner';
 import { CoverAIScanner } from '../components/scanner/CoverAIScanner';
@@ -98,31 +103,51 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
 
       setLookupLoading(true);
       try {
-        const details = await fetchAlbumTracklist(entry.artist, entry.title, entry.releaseYear);
+        const [detailsSettled, valuationSettled] = await Promise.allSettled([
+          fetchAlbumTracklist(entry.artist, entry.title, entry.releaseYear),
+          isDiscogsConfigured()
+            ? fetchDiscogsReferencePrice({
+                artist: entry.artist,
+                title: entry.title,
+                catalogNumber: entry.catalogNumber,
+                format: fmt,
+                releaseYear: entry.releaseYear,
+              })
+            : Promise.resolve<DiscogsValuationResult | null>(null),
+        ]);
         if (lookupSeqRef.current !== seq) return;
-        if (details) {
-          setScannedValues((prev) =>
+        const details = detailsSettled.status === 'fulfilled' ? detailsSettled.value : null;
+        const valuation = valuationSettled.status === 'fulfilled' ? valuationSettled.value : null;
+
+        if (details || valuation) {
+          const mergeEnrichment = (prev: ItemFormValues | null): ItemFormValues | null =>
             prev
               ? {
                   ...prev,
-                  coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
-                  genre: prev.genre || details.primaryGenre || '',
-                  label: prev.label || details.label || '',
-                  tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
+                  coverImageUrl: prev.coverImageUrl || details?.coverImageUrl || '',
+                  genre: prev.genre || details?.primaryGenre || '',
+                  label: prev.label || details?.label || '',
+                  tracklist:
+                    details && details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
+                  estimatedValue:
+                    prev.estimatedValue ||
+                    (valuation?.estimatedValue !== undefined
+                      ? String(valuation.estimatedValue)
+                      : ''),
+                  priceSource: prev.priceSource ?? valuation?.priceSource,
+                  priceCurrency: valuation?.priceCurrency ?? prev.priceCurrency,
+                  priceFetchedAt: valuation?.priceFetchedAt ?? prev.priceFetchedAt,
+                  discogsReleaseId: valuation?.discogsReleaseId ?? prev.discogsReleaseId,
+                  discogsUrl: valuation?.discogsUrl ?? prev.discogsUrl,
+                  discogsLowestPrice: valuation?.discogsLowestPrice ?? prev.discogsLowestPrice,
+                  discogsNumForSale: valuation?.discogsNumForSale ?? prev.discogsNumForSale,
+                  discogsHave: valuation?.discogsHave ?? prev.discogsHave,
+                  discogsWant: valuation?.discogsWant ?? prev.discogsWant,
+                  priceSuggestions: valuation?.priceSuggestions ?? prev.priceSuggestions,
                 }
-              : prev,
-          );
-          setLiveValues((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  coverImageUrl: prev.coverImageUrl || details.coverImageUrl || '',
-                  genre: prev.genre || details.primaryGenre || '',
-                  label: prev.label || details.label || '',
-                  tracklist: details.tracklist.length > 0 ? details.tracklist : prev.tracklist,
-                }
-              : prev,
-          );
+              : prev;
+          setScannedValues(mergeEnrichment);
+          setLiveValues(mergeEnrichment);
         }
       } finally {
         if (lookupSeqRef.current === seq) {
@@ -164,27 +189,63 @@ export function ScanPage({ items, isOnline, onAddItem, onGoToSettings }: ScanPag
 
     setLookupLoading(true);
     try {
-      const meta = await lookupBarcodeMetadata(barcode);
+      const [metaSettled, discogsSettled] = await Promise.allSettled([
+        lookupBarcodeMetadata(barcode),
+        isDiscogsConfigured()
+          ? fetchDiscogsReferencePrice({ barcode })
+          : Promise.resolve<DiscogsValuationResult | null>(null),
+      ]);
       if (lookupSeqRef.current !== seq) return;
-      if (meta) {
+      const meta = metaSettled.status === 'fulfilled' ? metaSettled.value : null;
+      let valuation = discogsSettled.status === 'fulfilled' ? discogsSettled.value : null;
+
+      // If barcode wasn't indexed on Discogs, retry valuation using artist + title from iTunes/MB
+      if (!valuation && meta && isDiscogsConfigured()) {
+        try {
+          valuation = await fetchDiscogsReferencePrice({
+            artist: meta.artist,
+            title: meta.title,
+            catalogNumber: meta.catalogNumber,
+            format: meta.format,
+            releaseYear: meta.releaseYear,
+          });
+        } catch {
+          // Keep barcode metadata even if Discogs lookup fails
+        }
+        if (lookupSeqRef.current !== seq) return;
+      }
+
+      if (meta || valuation) {
         const enriched = createEmptyFormValues({
           barcode,
-          artist: meta.artist,
-          title: meta.title,
-          format: meta.format ?? 'cd',
-          subFormat: meta.format === 'vinyl' ? 'LP (12")' : 'Album (Jewel/Digipak)',
-          releaseYear: meta.releaseYear ? String(meta.releaseYear) : '',
-          label: meta.label ?? '',
-          catalogNumber: meta.catalogNumber ?? '',
-          genre: meta.genre ?? '',
-          coverImageUrl: meta.coverImageUrl ?? '',
-          tracklist: meta.tracklist,
+          artist: meta?.artist ?? '',
+          title: meta?.title ?? '',
+          format: meta?.format ?? 'cd',
+          subFormat: meta?.format === 'vinyl' ? 'LP (12")' : 'Album (Jewel/Digipak)',
+          releaseYear: meta?.releaseYear ? String(meta.releaseYear) : '',
+          label: meta?.label ?? '',
+          catalogNumber: meta?.catalogNumber ?? '',
+          genre: meta?.genre ?? '',
+          coverImageUrl: meta?.coverImageUrl ?? '',
+          tracklist: meta?.tracklist,
+          estimatedValue:
+            valuation?.estimatedValue !== undefined ? String(valuation.estimatedValue) : '',
+          priceSource: valuation?.priceSource,
+          priceCurrency: valuation?.priceCurrency ?? 'USD',
+          priceFetchedAt: valuation?.priceFetchedAt,
+          discogsReleaseId: valuation?.discogsReleaseId,
+          discogsUrl: valuation?.discogsUrl,
+          discogsLowestPrice: valuation?.discogsLowestPrice,
+          discogsNumForSale: valuation?.discogsNumForSale,
+          discogsHave: valuation?.discogsHave,
+          discogsWant: valuation?.discogsWant,
+          priceSuggestions: valuation?.priceSuggestions,
           source: 'barcode',
         });
         setScannedValues(enriched);
         setLiveValues(enriched);
         setFormKey((k) => k + 1);
-        setStatusNote(t('scan.metadataLoaded'));
+        setStatusNote(meta ? t('scan.metadataLoaded') : t('scan.metadataNotFound'));
       } else {
         setStatusNote(t('scan.metadataNotFound'));
       }
