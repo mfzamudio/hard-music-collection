@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.2.1';
+export const APP_VERSION = '2.2.2';
 export const PUBLISHER_NAME = 'Mario Zamudio';
 export const WEBSITE_URL = 'https://mzamudio.com';
 export const GITHUB_REPO_URL = 'https://github.com/mfzamudio/hard-music-collection';

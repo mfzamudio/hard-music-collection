@@ -69,7 +69,7 @@ describe('v2.2 Multi-currency & Discogs intermediate (median) valuation', () => 
     cleanup();
   });
 
-  it('computes the intermediate statistical median (neither lowest nor highest) across Discogs grades', () => {
+  it('computes the playable-grade intermediate median (VG/VG+/NM -> VG+) across Discogs grades', () => {
     const eightGrades = discogsPricing.normalizePriceSuggestions({
       'Mint (M)': { currency: 'USD', value: 60 },
       'Near Mint (NM or M-)': { currency: 'USD', value: 45 },
@@ -81,13 +81,15 @@ describe('v2.2 Multi-currency & Discogs intermediate (median) valuation', () => 
       'Poor (P)': { currency: 'USD', value: 5 },
     });
 
-    // Sorted: [5, 8, 12, 16, 22, 30, 45, 60] -> midpoint of 16 and 22 = 19
-    const medianEven = discogsPricing.computeMedianSuggestedPrice(eightGrades);
-    expect(medianEven?.value).toBe(19);
-    expect(medianEven?.value).toBeGreaterThan(5);
-    expect(medianEven?.value).toBeLessThan(60);
+    // Playable collector grades [VG: 22, VG+: 30, NM: 45] -> median = 30 (VG+), ignoring damaged P/F/G/G+
+    const medianPlayable = discogsPricing.computeMedianSuggestedPrice(eightGrades);
+    expect(medianPlayable).toEqual({
+      value: 30,
+      currency: 'USD',
+      condition: 'VG+',
+    });
 
-    // Odd count: [10, 25, 80] -> exact middle = 25
+    // Odd count with VG+ present -> exact middle = 25
     const oddGrades = discogsPricing.normalizePriceSuggestions({
       'Poor (P)': { currency: 'CAD', value: 10 },
       'Very Good Plus (VG+)': { currency: 'CAD', value: 25 },
@@ -98,6 +100,45 @@ describe('v2.2 Multi-currency & Discogs intermediate (median) valuation', () => 
       currency: 'CAD',
       condition: 'VG+',
     });
+
+    // When only non-standard grades exist, falls back to median across all returned grades
+    const sparseGrades = discogsPricing.normalizePriceSuggestions({
+      'Poor (P)': { currency: 'CAD', value: 4 },
+      'Good (G)': { currency: 'CAD', value: 10 },
+      'Mint (M)': { currency: 'CAD', value: 50 },
+    });
+    expect(discogsPricing.computeMedianSuggestedPrice(sparseGrades)?.value).toBe(10);
+  });
+
+  it('penalizes cross-format mismatches and detects Seller Settings status in testDiscogsConnection', async () => {
+    const picked = discogsPricing.pickBestDiscogsSearchResult(
+      [
+        {
+          id: 111,
+          title: 'Aerosmith - Big Ones',
+          year: '1994',
+          format: ['CD', 'Compilation'],
+          community: { have: 50000, want: 5000 },
+        },
+        {
+          id: 222,
+          title: 'Aerosmith - Big Ones',
+          year: '1994',
+          format: ['Vinyl', '2xLP', 'Compilation'],
+          community: { have: 400, want: 1200 },
+        },
+      ],
+      { artist: 'Aerosmith', title: 'Big Ones', format: 'vinyl', releaseYear: 1994 },
+    );
+    expect(picked?.id).toBe(222);
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ results: [{ id: 249504 }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Seller settings required' }), { status: 401 }));
+
+    const testRes = await discogsPricing.testDiscogsConnection('valid-token');
+    expect(testRes).toEqual({ priceSuggestionsEnabled: false });
   });
 
   it('fetches Discogs stats in targetCurrency (CAD) and converts USD price_suggestions into CAD median', async () => {

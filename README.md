@@ -15,9 +15,9 @@
 
 ## App Preview
 
-| Collection, Tracklists & Themes | Quick Entry, Duplicates & Pricing | Visual Analytics & World Map |
+| Collection, Filtered KPIs, Dual Prices & EN/ES/FR | Quick Entry, Duplicates, Multi-Currency & Settings | Visual Analytics (CAD), Donuts & World Map |
 | :---: | :---: | :---: |
-| ![Collection gallery, tracklist detail, Daily light theme, Spanish toggle and navigation drawer](./docs/media/collection-and-theme.gif) | ![Quick-entry form, live duplicate alerts, and Discogs reference pricing](./docs/media/quick-entry-and-duplicates.gif) | ![Interactive Donut charts and offline Natural Earth world map](./docs/media/visual-analytics.gif) |
+| ![Collection gallery with dual prices, clickable Vinyl/CD Spent & Ref. Value KPIs, tracklist detail, Daily light theme, EN/ES/FR toggle and navigation drawer](./docs/media/collection-and-theme.gif) | ![Quick-entry form with CAD currency selector, live duplicate alerts, multi-currency ECB FX settings and masked credentials with eye toggles](./docs/media/quick-entry-and-duplicates.gif) | ![CAD portfolio KPIs, interactive Donut charts and offline Natural Earth world choropleth map](./docs/media/visual-analytics.gif) |
 
 ---
 
@@ -91,7 +91,7 @@ flowchart TD
 | **Visual Analytics & Maps** | Custom SVG Donut/Pie charts + offline Natural Earth World Choropleth map (`d3-geo`, `topojson-client`, `world-atlas`) |
 | **Reference Valuation & Multi-Currency** | Direct Discogs API (`CORS: *`, BYOK Personal Access Token, statistical intermediate median + condition-graded `price_suggestions` + `marketplace/stats?curr_abbr=...` fallback) + 12 currencies with cached daily ECB FX (`api.frankfurter.dev`, $0) |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`15` suites / `61` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`15` suites / `63` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
 
 ---
 

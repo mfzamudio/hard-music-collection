@@ -13,7 +13,8 @@ interface AddPageProps {
 export function AddPage({ items, onAddItem }: AddPageProps) {
   const { t } = useI18n();
   const [formKey, setFormKey] = useState(0);
-  const [liveValues, setLiveValues] = useState<ItemFormValues>(() => createEmptyFormValues());
+  const [initialValues, setInitialValues] = useState<ItemFormValues>(() => createEmptyFormValues());
+  const [liveValues, setLiveValues] = useState<ItemFormValues>(initialValues);
 
   const matches = useMemo(
     () =>
@@ -43,13 +44,14 @@ export function AddPage({ items, onAddItem }: AddPageProps) {
       <div className="rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-4">
         <ItemForm
           key={formKey}
-          initialValues={createEmptyFormValues()}
+          initialValues={initialValues}
           submitLabel={matches.length > 0 ? t('form.saveCopy') : t('form.saveAdd')}
           isDuplicate={matches.length > 0}
           onChange={setLiveValues}
           onSubmit={async (draft) => {
             await onAddItem(draft);
             const reset = createEmptyFormValues();
+            setInitialValues(reset);
             setLiveValues(reset);
             setFormKey((k) => k + 1);
           }}

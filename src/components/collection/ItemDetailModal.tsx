@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Camera,
@@ -337,6 +337,46 @@ export function ItemDetailModal({
   const hasExplicitSideLabels = tracks.some((tr) => Boolean(tr.sideLabel));
   const showGroupHeaders = uniqueDiscs.length > 1 || (item.format === 'vinyl' && hasExplicitSideLabels);
 
+  const editInitialValues = useMemo(
+    () =>
+      createEmptyFormValues({
+        artist: item.artist,
+        title: item.title,
+        format: item.format,
+        subFormat: item.subFormat ?? '',
+        releaseYear: item.releaseYear ? String(item.releaseYear) : '',
+        label: item.label ?? '',
+        catalogNumber: item.catalogNumber ?? '',
+        barcode: item.barcode ?? '',
+        genre: item.genre ?? '',
+        coverImageUrl: coverUrl ?? '',
+        tracklist: tracks.length > 0 ? tracks : item.tracklist,
+        mediaCondition: item.mediaCondition ?? '',
+        sleeveCondition: item.sleeveCondition ?? '',
+        purchasePrice: item.purchasePrice !== undefined ? String(item.purchasePrice) : '',
+        currency: normalizeCurrencyCode(item.currency, preferredCurrency),
+        estimatedValue:
+          valuationState.estimatedValue !== undefined
+            ? String(valuationState.estimatedValue)
+            : '',
+        priceSource: valuationState.priceSource,
+        priceCurrency: valuationState.priceCurrency,
+        priceFetchedAt: valuationState.priceFetchedAt,
+        discogsReleaseId: valuationState.discogsReleaseId,
+        discogsUrl: valuationState.discogsUrl,
+        discogsLowestPrice: valuationState.discogsLowestPrice,
+        discogsNumForSale: valuationState.discogsNumForSale,
+        discogsHave: valuationState.discogsHave,
+        discogsWant: valuationState.discogsWant,
+        storeName: item.storeName ?? '',
+        isTreasure: Boolean(item.isTreasure),
+        notes: item.notes ?? '',
+        source: item.source,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [item.id, isEditing],
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
       <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
@@ -375,40 +415,7 @@ export function ItemDetailModal({
 
         {isEditing ? (
           <ItemForm
-            initialValues={createEmptyFormValues({
-              artist: item.artist,
-              title: item.title,
-              format: item.format,
-              subFormat: item.subFormat ?? '',
-              releaseYear: item.releaseYear ? String(item.releaseYear) : '',
-              label: item.label ?? '',
-              catalogNumber: item.catalogNumber ?? '',
-              barcode: item.barcode ?? '',
-              genre: item.genre ?? '',
-              coverImageUrl: coverUrl ?? '',
-              tracklist: tracks.length > 0 ? tracks : item.tracklist,
-              mediaCondition: item.mediaCondition ?? '',
-              sleeveCondition: item.sleeveCondition ?? '',
-              purchasePrice: item.purchasePrice !== undefined ? String(item.purchasePrice) : '',
-              currency: normalizeCurrencyCode(item.currency, preferredCurrency),
-              estimatedValue:
-                valuationState.estimatedValue !== undefined
-                  ? String(valuationState.estimatedValue)
-                  : '',
-              priceSource: valuationState.priceSource,
-              priceCurrency: valuationState.priceCurrency,
-              priceFetchedAt: valuationState.priceFetchedAt,
-              discogsReleaseId: valuationState.discogsReleaseId,
-              discogsUrl: valuationState.discogsUrl,
-              discogsLowestPrice: valuationState.discogsLowestPrice,
-              discogsNumForSale: valuationState.discogsNumForSale,
-              discogsHave: valuationState.discogsHave,
-              discogsWant: valuationState.discogsWant,
-              storeName: item.storeName ?? '',
-              isTreasure: Boolean(item.isTreasure),
-              notes: item.notes ?? '',
-              source: item.source,
-            })}
+            initialValues={editInitialValues}
             submitLabel={t('form.saveUpdate')}
             secondaryActionLabel={t('form.cancel')}
             onSecondaryAction={() => setIsEditing(false)}

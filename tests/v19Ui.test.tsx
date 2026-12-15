@@ -4,6 +4,7 @@ import { I18nProvider } from '../src/i18n';
 import * as geminiVision from '../src/services/geminiVision';
 import { CoverAIScanner } from '../src/components/scanner/CoverAIScanner';
 import { ItemForm, createEmptyFormValues } from '../src/components/collection/ItemForm';
+import { AddPage } from '../src/pages/AddPage';
 import { CollectionPage } from '../src/pages/CollectionPage';
 import type { CollectionItem } from '../src/types/collection';
 
@@ -171,5 +172,25 @@ describe('v1.9 UX enhancements', () => {
     fireEvent.click(listBtn);
     expect(listBtn.getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('hmc_collection_view_mode')).toBe('list');
+  });
+
+  it('preserves typed inputs in AddPage and shows live duplicate alerts without resetting form state', () => {
+    const items = [makeSampleItem()];
+
+    render(
+      <I18nProvider>
+        <AddPage items={items} onAddItem={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    const artistInput = screen.getByPlaceholderText(/Pink Floyd/i) as HTMLInputElement;
+    const titleInput = screen.getByPlaceholderText(/The Dark Side of the Moon/i) as HTMLInputElement;
+
+    fireEvent.change(artistInput, { target: { value: 'Pink Floyd' } });
+    fireEvent.change(titleInput, { target: { value: 'The Dark Side of the Moon' } });
+
+    expect(artistInput.value).toBe('Pink Floyd');
+    expect(titleInput.value).toBe('The Dark Side of the Moon');
+    expect(screen.getByText(/Already in your collection/i)).toBeTruthy();
   });
 });

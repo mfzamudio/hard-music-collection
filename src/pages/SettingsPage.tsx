@@ -136,7 +136,11 @@ export function SettingsPage({
   const [showDiscogsToken, setShowDiscogsToken] = useState(false);
   const [discogsBaseUrl, setDiscogsBaseUrlState] = useState(getDiscogsApiBaseUrl);
   const [testingDiscogs, setTestingDiscogs] = useState(false);
-  const [discogsFeedback, setDiscogsFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [discogsFeedback, setDiscogsFeedback] = useState<{
+    ok: boolean;
+    warn?: boolean;
+    msg: string;
+  } | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [haptics, setHaptics] = useState(isHapticsEnabled);
@@ -203,10 +207,26 @@ export function SettingsPage({
     setTestingDiscogs(true);
     setDiscogsFeedback(null);
     try {
-      await testDiscogsConnection(discogsToken, discogsBaseUrl || DEFAULT_DISCOGS_API_BASE);
+      const res = await testDiscogsConnection(
+        discogsToken,
+        discogsBaseUrl || DEFAULT_DISCOGS_API_BASE,
+      );
       setDiscogsToken(discogsToken);
       setDiscogsApiBaseUrl(discogsBaseUrl || DEFAULT_DISCOGS_API_BASE);
-      setDiscogsFeedback({ ok: true, msg: t('settings.discogsTestOk') });
+      if (res.priceSuggestionsEnabled) {
+        setDiscogsFeedback({
+          ok: true,
+          msg: res.sellerCurrency
+            ? `${t('settings.discogsTestOk')} (${res.sellerCurrency})`
+            : t('settings.discogsTestOk'),
+        });
+      } else {
+        setDiscogsFeedback({
+          ok: true,
+          warn: true,
+          msg: t('settings.discogsTestLowestOnly'),
+        });
+      }
     } catch (err) {
       setDiscogsFeedback({
         ok: false,
@@ -644,12 +664,16 @@ export function SettingsPage({
         {discogsFeedback && (
           <div
             className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
-              discogsFeedback.ok
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+              discogsFeedback.warn
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                : discogsFeedback.ok
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                  : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
             }`}
           >
-            {discogsFeedback.ok ? (
+            {discogsFeedback.warn ? (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            ) : discogsFeedback.ok ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             ) : (
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />

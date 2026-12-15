@@ -195,35 +195,44 @@ export function convertPriceSuggestions(
   return out;
 }
 
+const PLAYABLE_COLLECTOR_GRADES: MediaCondition[] = ['VG', 'VG+', 'NM'];
+
 /**
- * Computes the statistical intermediate (median) price across all returned Discogs Goldmine
- * price suggestions — neither the lowest nor the highest grade.
+ * Computes the intermediate (median) market price across Discogs Goldmine price suggestions.
+ * When standard playable collector grades (`VG`, `VG+`, `NM`) are present, computes the median
+ * over those grades (centered on `VG+`) so damaged bargain-bin grades (`P`, `F`, `G`, `G+`)
+ * and sealed `M` outliers do not skew the reference valuation. Falls back to all available
+ * grades if none of the playable grades exist.
  */
 export function computeMedianSuggestedPrice(
   suggestions: Partial<Record<MediaCondition, { value: number; currency: string }>>,
 ): { value: number; currency: string; condition: MediaCondition } | null {
-  const entries = (
+  const allEntries = (
     Object.entries(suggestions) as Array<[MediaCondition, { value: number; currency: string }]>
   )
     .filter(([, e]) => e && typeof e.value === 'number' && Number.isFinite(e.value) && e.value > 0)
     .sort((a, b) => a[1].value - b[1].value);
 
-  if (entries.length === 0) return null;
+  if (allEntries.length === 0) return null;
 
-  const mid = Math.floor(entries.length / 2);
-  const currency = entries[mid][1].currency;
+  const playableEntries = allEntries.filter(([grade]) =>
+    PLAYABLE_COLLECTOR_GRADES.includes(grade),
+  );
+  const pool = playableEntries.length > 0 ? playableEntries : allEntries;
 
-  if (entries.length % 2 === 1) {
+  const mid = Math.floor(pool.length / 2);
+  const currency = pool[mid][1].currency;
+
+  if (pool.length % 2 === 1) {
     return {
-      value: roundForCurrency(entries[mid][1].value, currency),
+      value: roundForCurrency(pool[mid][1].value, currency),
       currency,
-      condition: entries[mid][0],
+      condition: pool[mid][0],
     };
   }
 
-  // Even count: exact arithmetic midpoint of the two middle grades (e.g., G+ and VG for all 8 grades)
-  const lower = entries[mid - 1];
-  const upper = entries[mid];
+  const lower = pool[mid - 1];
+  const upper = pool[mid];
   const medianVal = roundForCurrency((lower[1].value + upper[1].value) / 2, currency);
   return {
     value: medianVal,
@@ -284,11 +293,19 @@ export function pickBestDiscogsSearchResult(
       else if (candCat && (candCat.includes(queryCat) || queryCat.includes(candCat))) score += 18;
     }
 
-    // 3. Format match (Vinyl vs CD)
+    // 3. Format match (Vinyl vs CD) with strong cross-format mismatch penalty
     if (query.format && Array.isArray(cand.format)) {
       const joinedFmt = cand.format.join(' ').toLowerCase();
-      if (query.format === 'vinyl' && /\b(vinyl|lp|12"|7"|10")\b/.test(joinedFmt)) score += 20;
-      if (query.format === 'cd' && /\bcd\b/.test(joinedFmt)) score += 20;
+      const isVinylCand = /\b(vinyl|lp|12"|7"|10")\b/.test(joinedFmt);
+      const isCdCand = /\bcd\b/.test(joinedFmt);
+      if (query.format === 'vinyl') {
+        if (isVinylCand) score += 25;
+        else if (isCdCand) score -= 45;
+      }
+      if (query.format === 'cd') {
+        if (isCdCand) score += 25;
+        else if (isVinylCand) score -= 45;
+      }
     }
 
     // 4. Release year proximity
@@ -368,18 +385,45 @@ async function discogsFetchJson<T>(
   }
 }
 
+export interface DiscogsConnectionTestResult {
+  priceSuggestionsEnabled: boolean;
+  sellerCurrency?: string;
+}
+
 export async function testDiscogsConnection(
   token: string,
   baseUrl = DEFAULT_DISCOGS_API_BASE,
-): Promise<void> {
+): Promise<DiscogsConnectionTestResult> {
   const cleanToken = token.trim();
   if (!cleanToken) throw new Error('Discogs Personal Access Token is required.');
   const cleanBase = normalizeDiscogsBaseUrl(baseUrl);
-  await discogsFetchJson<{ results?: unknown[] }>(
+  const searchRes = await discogsFetchJson<{ results?: Array<{ id?: number }> }>(
     '/database/search?q=Pink+Floyd&type=release&per_page=1',
     cleanToken,
     cleanBase,
   );
+
+  // Probe price_suggestions to tell the user immediately whether Seller Settings is unlocked
+  const probeId = searchRes.results?.[0]?.id ?? 249504;
+  try {
+    const rawSuggestions = await discogsFetchJson<DiscogsPriceSuggestionsMap>(
+      `/marketplace/price_suggestions/${probeId}`,
+      cleanToken,
+      cleanBase,
+    );
+    const first = Object.values(normalizePriceSuggestions(rawSuggestions))[0];
+    return {
+      priceSuggestionsEnabled: true,
+      sellerCurrency: first?.currency,
+    };
+  } catch (err) {
+    const status = err instanceof DiscogsHttpError ? err.status : 0;
+    const msg = err instanceof Error ? err.message : '';
+    if (status === 401 || status === 403 || /seller|401|403/i.test(msg)) {
+      return { priceSuggestionsEnabled: false };
+    }
+    return { priceSuggestionsEnabled: true };
+  }
 }
 
 async function searchDiscogsRelease(

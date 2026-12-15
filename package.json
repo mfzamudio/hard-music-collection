@@ -1,7 +1,7 @@
 {
   "name": "hard-music-collection",
   "private": true,
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Offline-first Android PWA for managing Vinyl and CD collections with camera barcode scanning, Gemini AI cover recognition, duplicate detection, and Google Drive sync.",
   "type": "module",
   "scripts": {
