@@ -47,7 +47,10 @@
     "treasureBadge": "Treasure",
     "fetchMissingCovers": "Fetch Missing Covers",
     "fetchingCovers": "Fetching covers...",
-    "coversUpdated": "Covers updated"
+    "coversUpdated": "Covers updated",
+    "viewMode": "View mode",
+    "viewGrid": "Grid view",
+    "viewList": "List view"
   },
   "scan": {
     "modeBarcode": "Barcode",
@@ -67,6 +70,9 @@
     "aiTitle": "Vintage Record AI Scanner",
     "aiSubtitle": "Take a photo of one or multiple vinyl/CD covers or spines — AI will detect all visible releases.",
     "aiTakePhoto": "Take Photo / Choose Image",
+    "aiRetrySamePhoto": "Retry Same Photo",
+    "aiRetakePhoto": "Take Another Photo",
+    "aiCapacityHint": "Gemini is busy right now — tap Retry to resend this same photo without retaking it.",
     "aiAnalyzing": "Analyzing cover(s) with Gemini AI...",
     "aiNoKey": "Gemini API key not configured. Add your free Google AI Studio key in Settings to use AI cover scanning.",
     "aiOffline": "AI cover scanning requires an internet connection. Use Manual Add while offline.",
@@ -120,7 +126,7 @@
     "isTreasure": "Mark as Treasure / Rare Find",
     "notes": "Notes",
     "notesPlaceholder": "Pressing info, scratches, matrix runout...",
-    "showMore": "More Details (Condition, Price, Notes)",
+    "showMore": "More Details (Sub-format, Label, Est. Value, Notes)",
     "showLess": "Hide Extra Details",
     "saveAdd": "Add to Collection",
     "saveCopy": "Add Anyway (Extra Copy)",

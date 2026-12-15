@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCw,
   Sparkles,
   Trash2,
   X,
@@ -20,7 +21,13 @@ import type { CollectionItem, CollectionItemDraft, TrackItem } from '../../types
 import { bulkPutItems, markPendingSync } from '../../db/repository';
 import { buildDiscogsSearchUrl } from '../../services/discogsLink';
 import { fetchAlbumTracklist, formatTrackDuration } from '../../services/coverArt';
-import { analyzeTracklistWithGemini, getGeminiApiKey } from '../../services/geminiVision';
+import {
+  analyzeTracklistWithGemini,
+  compressImageToBase64,
+  getGeminiApiKey,
+  isGeminiCapacityError,
+  type EncodedImage,
+} from '../../services/geminiVision';
 import { formatTrackGroupLabel } from '../../services/lyrics';
 import { ItemForm, createEmptyFormValues } from './ItemForm';
 import { CoverPickerModal, type CoverSelectionPayload } from './CoverPickerModal';
@@ -55,11 +62,25 @@ export function ItemDetailModal({
   const [loadingTracks, setLoadingTracks] = useState(false);
   const [scanningTracksAi, setScanningTracksAi] = useState(false);
   const [trackAiError, setTrackAiError] = useState<string | null>(null);
+  const [failedTrackPhoto, setFailedTrackPhoto] = useState<{
+    file: File;
+    previewUrl: string;
+    encoded?: EncodedImage;
+    mode: 'replace' | 'append';
+  } | null>(null);
   const [trackFetchAttempted, setTrackFetchAttempted] = useState(
     Boolean(item.tracklist && item.tracklist.length > 0),
   );
   const trackPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const trackScanModeRef = useRef<'replace' | 'append'>('replace');
+
+  useEffect(() => {
+    return () => {
+      if (failedTrackPhoto?.previewUrl) {
+        URL.revokeObjectURL(failedTrackPhoto.previewUrl);
+      }
+    };
+  }, [failedTrackPhoto?.previewUrl]);
 
   const triggerTrackPhotoScan = (mode: 'replace' | 'append') => {
     setTrackAiError(null);
@@ -71,19 +92,29 @@ export function ItemDetailModal({
     trackPhotoInputRef.current?.click();
   };
 
-  const handleTrackPhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const runTrackPhotoAnalysis = async (photo: {
+    file: File;
+    previewUrl: string;
+    encoded?: EncodedImage;
+    mode: 'replace' | 'append';
+  }) => {
     setTrackAiError(null);
     setScanningTracksAi(true);
     try {
-      const extracted = await analyzeTracklistWithGemini(file, {
+      let encoded = photo.encoded;
+      if (!encoded) {
+        encoded = await compressImageToBase64(photo.file, 1400);
+        setFailedTrackPhoto((prev) =>
+          prev && prev.previewUrl === photo.previewUrl ? { ...prev, encoded } : prev,
+        );
+      }
+      const extracted = await analyzeTracklistWithGemini(encoded, {
         artist: item.artist,
         title: item.title,
       });
 
       let mergedTracks: TrackItem[];
-      if (trackScanModeRef.current === 'append' && tracks.length > 0) {
+      if (photo.mode === 'append' && tracks.length > 0) {
         const maxDisc = Math.max(...tracks.map((tr) => tr.discNumber ?? 1));
         const nextDisc = maxDisc + 1;
         const shifted = extracted.map((tr, idx) => ({
@@ -98,6 +129,7 @@ export function ItemDetailModal({
       }
 
       setTracks(mergedTracks);
+      setFailedTrackPhoto(null);
       const now = new Date().toISOString();
       await bulkPutItems([
         {
@@ -114,8 +146,17 @@ export function ItemDetailModal({
     } finally {
       setScanningTracksAi(false);
       setTrackFetchAttempted(true);
-      if (trackPhotoInputRef.current) trackPhotoInputRef.current.value = '';
     }
+  };
+
+  const handleTrackPhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const previewUrl = URL.createObjectURL(file);
+    const photo = { file, previewUrl, mode: trackScanModeRef.current };
+    setFailedTrackPhoto(photo);
+    if (trackPhotoInputRef.current) trackPhotoInputRef.current.value = '';
+    await runTrackPhotoAnalysis(photo);
   };
 
   const handleCoverSelected = async (selection: CoverSelectionPayload) => {
@@ -450,9 +491,45 @@ export function ItemDetailModal({
               </div>
 
               {trackAiError && (
-                <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-                  <span>{trackAiError}</span>
+                <div className="space-y-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+                  <div className="flex items-start gap-2.5">
+                    {failedTrackPhoto && (
+                      <img
+                        src={failedTrackPhoto.previewUrl}
+                        alt="Captured tracklist"
+                        className="h-12 w-12 shrink-0 rounded-lg border border-zinc-700/80 object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      {isGeminiCapacityError(trackAiError) && (
+                        <p className="font-semibold text-amber-200">{t('scan.aiCapacityHint')}</p>
+                      )}
+                      <div className="flex items-start gap-1.5">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                        <span>{trackAiError}</span>
+                      </div>
+                    </div>
+                  </div>
+                  {failedTrackPhoto && !scanningTracksAi && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void runTrackPhotoAnalysis(failedTrackPhoto)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 transition hover:bg-amber-400 active:scale-[0.98]"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        {t('scan.aiRetrySamePhoto')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerTrackPhotoScan(failedTrackPhoto.mode)}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        {t('scan.aiRetakePhoto')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

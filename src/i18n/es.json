@@ -47,7 +47,10 @@
     "treasureBadge": "Tesoro",
     "fetchMissingCovers": "Buscar Carátulas Faltantes",
     "fetchingCovers": "Buscando carátulas...",
-    "coversUpdated": "Carátulas actualizadas"
+    "coversUpdated": "Carátulas actualizadas",
+    "viewMode": "Modo de vista",
+    "viewGrid": "Vista cuadrícula",
+    "viewList": "Vista lista"
   },
   "scan": {
     "modeBarcode": "Código de barras",
@@ -67,6 +70,9 @@
     "aiTitle": "Escáner IA para Vinilos y CDs",
     "aiSubtitle": "Toma una foto de uno o varios vinilos/CDs (portadas o lomos) — la IA detectará todos los discos visibles.",
     "aiTakePhoto": "Tomar Foto / Elegir Imagen",
+    "aiRetrySamePhoto": "Reintentar Misma Foto",
+    "aiRetakePhoto": "Tomar Otra Foto",
+    "aiCapacityHint": "Gemini tiene alta demanda en este momento — toca Reintentar para reenviar esta misma foto sin volver a tomarla.",
     "aiAnalyzing": "Analizando portada(s) con Gemini IA...",
     "aiNoKey": "No has configurado tu API key de Gemini. Agrégala gratis desde Google AI Studio en Ajustes.",
     "aiOffline": "El escaneo por IA requiere internet. Usa Agregar Manualmente mientras estás sin señal.",
@@ -120,7 +126,7 @@
     "isTreasure": "Marcar como Tesoro / Edición Valiosa",
     "notes": "Notas",
     "notesPlaceholder": "Detalles de prensado, rayones, matriz...",
-    "showMore": "Más Detalles (Estado, Precio, Notas)",
+    "showMore": "Más Detalles (Sub-formato, Sello, Valor Est., Notas)",
     "showLess": "Ocultar Detalles Extra",
     "saveAdd": "Agregar a la Colección",
     "saveCopy": "Agregar Igual (Copia Extra)",

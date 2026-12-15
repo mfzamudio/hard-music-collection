@@ -1,5 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Disc3, ImageDown, Loader2, PlusCircle, ScanBarcode, Search, Sparkles, X } from 'lucide-react';
+import {
+  Disc3,
+  ImageDown,
+  LayoutGrid,
+  List,
+  Loader2,
+  PlusCircle,
+  ScanBarcode,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { AppTab, CollectionItem, CollectionItemDraft, MediaFormat } from '../types/collection';
 import { computeStats } from '../db/repository';
@@ -8,6 +19,21 @@ import { backfillMissingCovers, type CoverBackfillProgress } from '../services/c
 import { ItemDetailModal } from '../components/collection/ItemDetailModal';
 
 type SortMode = 'newest' | 'artist' | 'title' | 'year';
+type ViewMode = 'grid' | 'list';
+
+const VIEW_MODE_STORAGE = 'hmc_collection_view_mode';
+
+function readStoredViewMode(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_MODE_STORAGE) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
+function formatCompactPrice(price: number): string {
+  return `$${Number.isInteger(price) ? price.toFixed(0) : price.toFixed(2)}`;
+}
 
 interface CollectionPageProps {
   items: CollectionItem[];
@@ -33,7 +59,17 @@ export function CollectionPage({
   const [formatFilter, setFormatFilter] = useState<'all' | MediaFormat>('all');
   const [treasuresOnly, setTreasuresOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [viewMode, setViewMode] = useState<ViewMode>(readStoredViewMode);
   const [selectedItem, setSelectedItem] = useState<CollectionItem | null>(null);
+
+  const changeViewMode = (next: ViewMode) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [backfilling, setBackfilling] = useState(false);
   const [backfillProgress, setBackfillProgress] = useState<CoverBackfillProgress | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -162,16 +198,51 @@ export function CollectionPage({
           </button>
         </div>
 
-        <select
-          value={sortMode}
-          onChange={(e) => setSortMode(e.target.value as SortMode)}
-          className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 focus:border-amber-500 focus:outline-none"
-        >
-          <option value="newest">{t('collection.sortNewest')}</option>
-          <option value="artist">{t('collection.sortArtist')}</option>
-          <option value="title">{t('collection.sortTitle')}</option>
-          <option value="year">{t('collection.sortYear')}</option>
-        </select>
+        <div className="flex items-center gap-1.5">
+          <select
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 focus:border-amber-500 focus:outline-none"
+          >
+            <option value="newest">{t('collection.sortNewest')}</option>
+            <option value="artist">{t('collection.sortArtist')}</option>
+            <option value="title">{t('collection.sortTitle')}</option>
+            <option value="year">{t('collection.sortYear')}</option>
+          </select>
+
+          <div
+            role="group"
+            aria-label={t('collection.viewMode')}
+            className="flex items-center rounded-xl border border-zinc-800 bg-zinc-900 p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => changeViewMode('grid')}
+              aria-label={t('collection.viewGrid')}
+              aria-pressed={viewMode === 'grid'}
+              className={`rounded-lg p-1.5 transition ${
+                viewMode === 'grid'
+                  ? 'bg-amber-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => changeViewMode('list')}
+              aria-label={t('collection.viewList')}
+              aria-pressed={viewMode === 'list'}
+              className={`rounded-lg p-1.5 transition ${
+                viewMode === 'list'
+                  ? 'bg-amber-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* 1-Tap Cover Art Backfill for Records Missing Official Artwork */}
@@ -230,6 +301,83 @@ export function CollectionPage({
         </div>
       ) : filtered.length === 0 ? (
         <p className="py-10 text-center text-sm text-zinc-500">{t('collection.noResults')}</p>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {filtered.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSelectedItem(item)}
+              className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/75 text-left transition hover:border-zinc-700 active:scale-[0.985]"
+            >
+              <div className="relative aspect-square w-full overflow-hidden bg-zinc-800/80">
+                {item.coverImageUrl && !brokenImages[item.id] ? (
+                  <img
+                    src={item.coverImageUrl}
+                    alt={item.title}
+                    loading="lazy"
+                    onError={() => setBrokenImages((prev) => ({ ...prev, [item.id]: true }))}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <div
+                    className={`flex h-full w-full items-center justify-center ${
+                      item.format === 'vinyl'
+                        ? 'bg-amber-500/10 text-amber-400/80'
+                        : 'bg-sky-500/10 text-sky-400/80'
+                    }`}
+                  >
+                    <Disc3 className="h-14 w-14" />
+                  </div>
+                )}
+
+                <span
+                  className={`absolute left-2 top-2 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                    item.format === 'vinyl'
+                      ? 'bg-zinc-950/75 text-amber-300 ring-1 ring-amber-400/35'
+                      : 'bg-zinc-950/75 text-sky-300 ring-1 ring-sky-400/35'
+                  }`}
+                >
+                  {item.format === 'vinyl' ? t('collection.vinyl') : t('collection.cd')}
+                </span>
+
+                {item.isTreasure && (
+                  <span
+                    aria-label={t('collection.treasureBadge')}
+                    className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-950/75 text-amber-400 ring-1 ring-amber-400/40 backdrop-blur-sm"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-1 flex-col justify-between gap-1 p-2.5">
+                <div className="min-w-0">
+                  <p className="line-clamp-2 text-xs font-bold leading-snug text-zinc-100">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-zinc-400">{item.artist}</p>
+                </div>
+
+                {(item.releaseYear || item.mediaCondition || item.purchasePrice !== undefined) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                    {item.releaseYear && <span className="text-zinc-400">{item.releaseYear}</span>}
+                    {item.mediaCondition && (
+                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-semibold text-zinc-300">
+                        {item.mediaCondition}
+                      </span>
+                    )}
+                    {item.purchasePrice !== undefined && (
+                      <span className="ml-auto font-mono font-semibold text-emerald-400">
+                        {formatCompactPrice(item.purchasePrice)}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
       ) : (
         <div className="space-y-2.5">
           {filtered.map((item) => (
@@ -245,17 +393,17 @@ export function CollectionPage({
                   alt={item.title}
                   loading="lazy"
                   onError={() => setBrokenImages((prev) => ({ ...prev, [item.id]: true }))}
-                  className="h-14 w-14 shrink-0 rounded-xl bg-zinc-800 object-cover"
+                  className="h-16 w-16 shrink-0 rounded-xl bg-zinc-800 object-cover"
                 />
               ) : (
                 <div
-                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${
+                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${
                     item.format === 'vinyl'
                       ? 'bg-amber-500/15 text-amber-400'
                       : 'bg-sky-500/15 text-sky-400'
                   }`}
                 >
-                  <Disc3 className="h-7 w-7" />
+                  <Disc3 className="h-8 w-8" />
                 </div>
               )}
 
@@ -279,6 +427,11 @@ export function CollectionPage({
                   {item.mediaCondition && (
                     <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-zinc-300">
                       {item.mediaCondition}
+                    </span>
+                  )}
+                  {item.purchasePrice !== undefined && (
+                    <span className="font-mono font-semibold text-emerald-400">
+                      {formatCompactPrice(item.purchasePrice)}
                     </span>
                   )}
                   {item.catalogNumber && (

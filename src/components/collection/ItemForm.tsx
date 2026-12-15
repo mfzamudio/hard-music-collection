@@ -227,6 +227,63 @@ export function ItemForm({
           />
         </div>
 
+        {/* High-Frequency Crate-Digging Fields (Always Visible) */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              {t('form.purchasePrice')} ($)
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={values.purchasePrice}
+              onChange={(e) => updateField('purchasePrice', e.target.value)}
+              placeholder="4.99"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              {t('form.storeName')}
+            </label>
+            <input
+              type="text"
+              value={values.storeName}
+              onChange={(e) => updateField('storeName', e.target.value)}
+              placeholder={t('form.storePlaceholder')}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Media Condition Pills (Always Visible) */}
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+            {t('form.mediaCondition')}
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            {GOLDMINE_CONDITIONS.map((grade) => {
+              const active = values.mediaCondition === grade;
+              return (
+                <button
+                  key={grade}
+                  type="button"
+                  onClick={() => updateField('mediaCondition', active ? '' : grade)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? 'border-amber-500 bg-amber-500/20 text-amber-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700'
+                  }`}
+                >
+                  {grade}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-400">{t('form.releaseYear')}</label>
@@ -341,30 +398,6 @@ export function ItemForm({
             </div>
           </div>
 
-          {/* Media Condition Pills */}
-          <div>
-            <label className="mb-1.5 block text-xs text-zinc-400">{t('form.mediaCondition')}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {GOLDMINE_CONDITIONS.map((grade) => {
-                const active = values.mediaCondition === grade;
-                return (
-                  <button
-                    key={grade}
-                    type="button"
-                    onClick={() => updateField('mediaCondition', active ? '' : grade)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                      active
-                        ? 'border-amber-500 bg-amber-500/20 text-amber-300'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400'
-                    }`}
-                  >
-                    {grade}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Sleeve Condition Pills */}
           <div>
             <label className="mb-1.5 block text-xs text-zinc-400">{t('form.sleeveCondition')}</label>
@@ -389,43 +422,17 @@ export function ItemForm({
             </div>
           </div>
 
-          {/* Prices & Store */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t('form.purchasePrice')} ($)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={values.purchasePrice}
-                onChange={(e) => updateField('purchasePrice', e.target.value)}
-                placeholder="4.99"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t('form.estimatedValue')} ($)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                value={values.estimatedValue}
-                onChange={(e) => updateField('estimatedValue', e.target.value)}
-                placeholder="35.00"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
+          {/* Estimated Reference Value */}
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">{t('form.storeName')}</label>
+            <label className="mb-1 block text-xs text-zinc-400">{t('form.estimatedValue')} ($)</label>
             <input
-              type="text"
-              value={values.storeName}
-              onChange={(e) => updateField('storeName', e.target.value)}
-              placeholder={t('form.storePlaceholder')}
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={values.estimatedValue}
+              onChange={(e) => updateField('estimatedValue', e.target.value)}
+              placeholder="35.00"
               className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
             />
           </div>

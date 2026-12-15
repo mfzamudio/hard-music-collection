@@ -68,7 +68,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 8 test files / 31 tests)
+npm run test    # Vitest suite (currently 9 test files / 35 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -81,14 +81,16 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/driveMerge.test.ts` — LWW conflict resolution, disjoint merge, soft-delete tombstone propagation.
 - `tests/backupExport.test.ts` — Lossless JSON and UTF-8 BOM CSV round-trips.
 - `tests/analyticsEngine.test.ts` — Sample-sized KPIs/ROI, local vs. global genre aggregation, country stats, 30-column Analytics CSV/NDJSON exports.
+- `tests/v19Ui.test.tsx` — Gemini capacity error detection, CoverAIScanner same-photo retry without retaking/recompressing, promoted ItemForm quick-entry fields, CollectionPage 2-column grid default & Grid/List persistence.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v1.8.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v1.9.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
   - `1080p` barcode scanning with continuous autofocus, tap-to-refocus & hardware zoom (`1x`–`5x`, iTunes UPC + MusicBrainz fallback).
-  - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue and live duplicate alerts.
+  - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, live duplicate alerts, and **1-tap retry of the same captured photo** (for both cover & tracklist AI scans) on transient Gemini capacity errors.
+  - **2-column large cover gallery** on Collection home (with persisted Grid/List view toggle) and **promoted quick-entry fields** (Purchase Price, Store Name, Media Condition) always visible on the initial `ItemForm`.
   - **Wikipedia-first (`en` → `es`)** authentic album cover & Vinyl **Side A / Side B** (or multi-LP **Side 1–4**) tracklist extraction (with iTunes gap-fill).
   - **CoverPickerModal** (Wikipedia + iTunes visual grid, direct image URL, compressed `300x300` physical photo).
   - **AI photo tracklist extraction** (back cover / Side A & Side B vinyl labels with append-side support).

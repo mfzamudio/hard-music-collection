@@ -5,6 +5,11 @@ const GEMINI_MODEL_STORAGE = 'hmc_gemini_model_id';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+export interface EncodedImage {
+  base64: string;
+  mimeType: string;
+}
+
 export interface GeminiCoverResult {
   artist: string;
   title: string;
@@ -13,6 +18,19 @@ export interface GeminiCoverResult {
   label?: string;
   catalogNumber?: string;
   confidence?: 'high' | 'medium' | 'low';
+}
+
+/**
+ * Detects transient Gemini capacity / rate-limit errors where retrying the
+ * exact same captured photo usually succeeds after a brief pause.
+ */
+export function isGeminiCapacityError(messageOrStatus: string | number): boolean {
+  if (typeof messageOrStatus === 'number') {
+    return messageOrStatus === 429 || messageOrStatus === 503 || messageOrStatus === 500;
+  }
+  return /\b(429|503)\b|overloaded|high demand|resource_exhausted|quota|rate limit|temporarily unavailable|try again/i.test(
+    messageOrStatus,
+  );
 }
 
 export function getGeminiApiKey(): string {
@@ -61,7 +79,7 @@ export function setGeminiModelId(modelId: string): void {
  * Compresses and resizes an image File client-side to max 1280px JPEG
  * so multi-album shelf/table photos stay legible while keeping mobile uploads fast.
  */
-export async function compressImageToBase64(file: File, maxDimension = 1280): Promise<{ base64: string; mimeType: string }> {
+export async function compressImageToBase64(file: File, maxDimension = 1280): Promise<EncodedImage> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -159,15 +177,17 @@ export function parseGeminiCoverPayload(rawText: string): GeminiCoverResult[] {
 /**
  * Identifies ONE OR MULTIPLE physical Vinyl/CD releases visible in a single photo
  * (album covers, sleeves, spines, or center labels).
+ * Accepts either a raw File or a pre-compressed EncodedImage for instant retries.
  */
-export async function analyzeCoverWithGemini(file: File): Promise<GeminiCoverResult[]> {
+export async function analyzeCoverWithGemini(input: File | EncodedImage): Promise<GeminiCoverResult[]> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new Error('Gemini API key is not configured.');
   }
 
   const modelId = getGeminiModelId();
-  const { base64, mimeType } = await compressImageToBase64(file, 1280);
+  const { base64, mimeType } =
+    'base64' in input ? input : await compressImageToBase64(input, 1280);
 
   const prompt = [
     'You are identifying physical music releases (Vinyl records or CDs) from a photo.',
@@ -339,9 +359,10 @@ export function parseGeminiTracklistPayload(rawText: string): TrackItem[] {
 /**
  * Extracts a record's tracklist from a photo of its back cover, inner sleeve, or vinyl center label
  * using Gemini Vision (BYOK).
+ * Accepts either a raw File or a pre-compressed EncodedImage for instant retries.
  */
 export async function analyzeTracklistWithGemini(
-  file: File,
+  input: File | EncodedImage,
   context?: { artist?: string; title?: string },
 ): Promise<TrackItem[]> {
   const apiKey = getGeminiApiKey();
@@ -350,7 +371,8 @@ export async function analyzeTracklistWithGemini(
   }
 
   const modelId = getGeminiModelId();
-  const { base64, mimeType } = await compressImageToBase64(file, 1400);
+  const { base64, mimeType } =
+    'base64' in input ? input : await compressImageToBase64(input, 1400);
 
   const albumHint =
     context?.artist || context?.title
