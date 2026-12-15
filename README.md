@@ -33,7 +33,7 @@ Hunting through secondhand vinyl bins and thrift-store CD racks is addictive—u
 - **Zero-backend cloud sync:** synchronizes your collection to a single `hard-music-collection.json` file in your own **Google Drive** using the least-privilege `drive.file` OAuth scope and a deterministic Last-Write-Wins (LWW) + tombstone merge engine.
 - **Built-in Visual Analytics & Global Data Enrichment:** visualizes local collection KPIs (multi-currency normalized via cached daily ECB FX rates) with **interactive SVG Pie/Donut charts** (Format, Genres, Condition, Stores), an **offline Natural Earth World Choropleth Map** of MusicBrainz artist origins (`artistCountry`), decade/artist breakdowns, and exports denormalized **Analytics CSV** & **NDJSON (JSON Lines)** datasets engineered for Python/Pandas, DuckDB, BigQuery, or Power BI.
 - **Automated Discogs reference pricing & Multi-Currency (BYOK, $0 direct CORS):** supports all **12 Discogs currencies** (`CAD`, `USD`, `EUR`, `GBP`, `MXN`, `AUD`, `JPY`, `CHF`, `BRL`, `NZD`, `SEK`, `ZAR`) with cached daily ECB FX conversion (`api.frankfurter.dev`, $0, no API key) and safe 1-tap currency relabeling for existing records. Auto-populates intermediate **median** (`discogs_median`) or Goldmine condition-graded (`discogs_suggested`) values from `/marketplace/price_suggestions` with automatic `/marketplace/stats?curr_abbr=...` (`lowest_price` + `num_for_sale`) fallback, 1-tap backfill on both Collection home & Stats, and optional manual override.
-- **Mobile Navigation, Theme, Privacy & Multilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, **masked credential inputs with show/hide eye toggles** in Settings, and runtime **English / Spanish / French (`EN` / `ES` / `FR`)** language selector.
+- **Mobile Navigation, Theme, Help & Multilingual UI:** 5-icon bottom bar + top-left **hamburger navigation drawer (`☰`)**, always-accessible **`?` Help & FAQ** page (in-app token setup guides + FAQ), dedicated **About & Feedback** view, **Dark / Daily (Light) / System** theme switcher, **masked credential inputs with show/hide eye toggles** in Settings, and runtime **English / Spanish / French (`EN` / `ES` / `FR`)** language selector.
 
 ---
 
@@ -91,7 +91,22 @@ flowchart TD
 | **Visual Analytics & Maps** | Custom SVG Donut/Pie charts + offline Natural Earth World Choropleth map (`d3-geo`, `topojson-client`, `world-atlas`) |
 | **Reference Valuation & Multi-Currency** | Direct Discogs API (`CORS: *`, BYOK Personal Access Token, statistical intermediate median + condition-graded `price_suggestions` + `marketplace/stats?curr_abbr=...` fallback) + 12 currencies with cached daily ECB FX (`api.frankfurter.dev`, $0) |
 | **Cloud Backup & Sync** | Google Identity Services (OAuth 2.0) + Google Drive API v3 (`drive.file`) |
-| **Testing & CI/CD** | Vitest (`15` suites / `63` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+| **Testing & CI/CD** | Vitest (`15` suites / `65` tests), `@testing-library/react`, `fake-indexeddb`, GitHub Actions → GitHub Pages |
+
+---
+
+## Configuration & Free API Tokens (BYOK — $0/month)
+
+Barcode scanning, local `IndexedDB` inventory, offline duplicate detection, Wikipedia/iTunes covers & tracklists, and song lyrics work **out of the box with zero keys**. The optional features below use your own free keys stored strictly in local device storage (masked by default in **Settings**, never synced to Drive or committed to GitHub — and also documented inside the app's **`?` Help & FAQ** view):
+
+| Feature | Where to Get It | Key Steps |
+| :--- | :--- | :--- |
+| **Discogs Reference Pricing** | [Discogs Developer Settings](https://www.discogs.com/settings/developers) & [Seller Settings](https://www.discogs.com/settings/seller) | 1. Generate a free **Personal Access Token** and paste it in **Settings → Discogs Reference Pricing**.<br>2. **Important for intermediate/median prices:** Discogs API restricts `/marketplace/price_suggestions` (Goldmine `VG+` median & graded prices) until your **Seller Settings** profile is complete and verified (Hobby/Business seller, name/address, verified PayPal, listing currency, and Seller Policy — $0, no need to list anything for sale). Without Seller Settings, Discogs only returns `Discogs Lowest` (cheapest active listing excluding shipping).<br>3. Tap **Test Connection** in Settings to verify intermediate prices are active, then tap **Fetch Missing Reference Values** (Collection) or **Refresh All Prices** (Stats). |
+| **Gemini AI Cover & Tracklist Scanner** | [Google AI Studio](https://aistudio.google.com/apikey) | 1. Create a free-tier API key (`AQ.Ab...` or `AIza...`).<br>2. Paste in **Settings → Gemini AI Cover Scanner** (default model `gemini-3.5-flash-lite`, editable anytime) and tap **Test Connection**. |
+| **Google Drive Cloud Sync** | [Google Cloud Console](https://console.cloud.google.com/) | 1. Create a free project (no billing) and enable **Google Drive API**.<br>2. Under **Google Auth Platform**, set **External / Testing**, add your Gmail under **Audience → Test users**, and add restricted scope `https://www.googleapis.com/auth/drive.file`.<br>3. Create a **Web application** OAuth Client ID with Authorized JS Origin `https://mzamudio.com` (or your GitHub Pages origin, no trailing slash).<br>4. Paste the `.apps.googleusercontent.com` Client ID in **Settings** and tap **Connect Google Drive**. |
+| **Multi-Currency (`CAD`, `USD`, `EUR` + 9 more)** | Built-in (**Settings → Currency**) | Pick any of the 12 Discogs currencies; daily ECB FX rates (`api.frankfurter.dev`, $0, cached 24h) convert mixed currencies automatically. Use **Apply Currency Tag to Existing Records** to relabel legacy USD-tagged purchase prices safely without modifying amounts. |
+
+> See **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** for complete step-by-step instructions and Android PWA installation/update tips.
 
 ---
 

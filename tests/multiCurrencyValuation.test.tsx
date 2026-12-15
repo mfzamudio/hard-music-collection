@@ -347,7 +347,7 @@ describe('v2.2 Multi-currency & Discogs intermediate (median) valuation', () => 
       expect.objectContaining({ forceRefresh: false, targetCurrency: 'CAD' }),
     );
     expect(onCoversUpdated).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Seller Currency isn't enabled/i)).toBeTruthy();
+    expect(screen.getByText(/Seller Settings isn't verified/i)).toBeTruthy();
   });
 
   it('lets users switch preferred currency to CAD in SettingsPage and offers safe relabeling', async () => {

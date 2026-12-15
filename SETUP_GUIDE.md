@@ -75,11 +75,11 @@ Google Drive sync stores a single `hard-music-collection.json` file in your pers
    - If you previously logged purchase prices in your local currency while the app defaulted to `USD`, tap **Apply Currency Tag to Existing Records** to update only the currency label without altering any numeric amounts.
 2. Log into your free Discogs account and open [Discogs Developer Settings](https://www.discogs.com/settings/developers).
 3. Click **Generate new token** and copy your Personal Access Token.
-4. *(Recommended for intermediate/median prices)* Open [Discogs Seller Settings](https://www.discogs.com/settings/seller) and save your default currency (e.g., `CAD` or `USD` — free, no items need to be listed for sale). This unlocks Discogs `/marketplace/price_suggestions` so the app loads the **intermediate median** (or exact Goldmine condition price) instead of falling back to only `/marketplace/stats` `lowest_price`.
+4. *(Recommended for intermediate/median prices)* Open [Discogs Seller Settings](https://www.discogs.com/settings/seller) and complete & verify your Seller Settings profile (Hobby/Business seller, full name & address, verified PayPal account, listing currency e.g. `CAD`/`USD`, and Seller Policy Agreement — free, you do not need to list anything for sale). Discogs API requires a verified Seller profile to unlock `/marketplace/price_suggestions` (Goldmine `VG+` intermediate median & graded prices); without it, Discogs returns `401` on suggestions and falls back to only `/marketplace/stats` `lowest_price` (the cheapest active listing excluding shipping).
 5. In the app, go to **Settings → Discogs Reference Pricing (BYOK)**:
    - Paste your token (all credential fields in Settings — Google Client ID, Gemini Key, Discogs Token — are masked by default with an eye button to show/hide; keys stay strictly in device `localStorage`).
    - Leave the API Base URL at its default (`https://api.discogs.com`), or point it to a custom Cloudflare Worker proxy if ever needed.
-   - Tap **Test Connection** to verify and save.
+   - Tap **Test Connection** — it tests both your token and `/marketplace/price_suggestions`, confirming in **green** when intermediate/median prices are active or showing an **amber** notice if Discogs is still returning `401` (Lowest only).
 6. **Valuing Existing Records:** Tap **Fetch Missing Reference Values** directly on the **Collection** home screen (right under **Fetch Missing Covers**), or open **Stats** to run **Fetch Missing Prices** / **Refresh All Prices** safely within Discogs' 60 req/min rate limit.
 
 ---

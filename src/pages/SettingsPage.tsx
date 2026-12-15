@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  HelpCircle,
   Info,
   KeyRound,
   Loader2,
@@ -78,6 +79,7 @@ interface SettingsPageProps {
   onDriveDisconnect: () => void;
   onDataMutated: () => void;
   onToast: (message: string) => void;
+  onOpenHelp?: () => void;
   onOpenAbout?: () => void;
 }
 
@@ -89,6 +91,7 @@ export function SettingsPage({
   onDriveDisconnect,
   onDataMutated,
   onToast,
+  onOpenHelp,
   onOpenAbout,
 }: SettingsPageProps) {
   const { lang, setLang, t } = useI18n();
@@ -285,7 +288,19 @@ export function SettingsPage({
 
   return (
     <div className="space-y-4 pb-6">
-      <h2 className="text-lg font-bold text-zinc-100">{t('settings.title')}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-zinc-100">{t('settings.title')}</h2>
+        {onOpenHelp && (
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 active:scale-95"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            {t('nav.help')}
+          </button>
+        )}
+      </div>
 
       {/* Language Switch */}
       <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">

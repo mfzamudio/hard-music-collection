@@ -21,6 +21,7 @@ import { ScanPage } from './pages/ScanPage';
 import { AddPage } from './pages/AddPage';
 import { StatsPage } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { HelpPage } from './pages/HelpPage';
 import { AboutPage } from './pages/AboutPage';
 
 export function App() {
@@ -230,6 +231,14 @@ export function App() {
           }}
           onDataMutated={scheduleBackgroundSync}
           onToast={showToast}
+          onOpenHelp={() => setActiveTab('help')}
+          onOpenAbout={() => setActiveTab('about')}
+        />
+      )}
+
+      {activeTab === 'help' && (
+        <HelpPage
+          onGoToSettings={() => setActiveTab('settings')}
           onOpenAbout={() => setActiveTab('about')}
         />
       )}

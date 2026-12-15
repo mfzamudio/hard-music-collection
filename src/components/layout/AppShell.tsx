@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudOff,
   Disc3,
+  HelpCircle,
   Info,
   Library,
   Menu,
@@ -147,6 +148,7 @@ export function AppShell({
 
   const drawerNavItems: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
     ...bottomNavItems,
+    { id: 'help', label: t('nav.help'), icon: <HelpCircle className="w-5 h-5" /> },
     { id: 'about', label: t('nav.about'), icon: <Info className="w-5 h-5" /> },
   ];
 
@@ -207,6 +209,22 @@ export function AppShell({
               className="h-7 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2 text-xs font-semibold tracking-wide text-zinc-200 transition hover:border-amber-500/60 hover:text-amber-300 active:scale-95"
             >
               {lang.toUpperCase()}
+            </button>
+
+            {/* Always-Accessible Help & FAQ Icon */}
+            <button
+              type="button"
+              onClick={() => handleNavigate(activeTab === 'help' ? 'collection' : 'help')}
+              title={t('nav.help')}
+              aria-label={t('nav.help')}
+              aria-pressed={activeTab === 'help'}
+              className={`flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-95 ${
+                activeTab === 'help'
+                  ? 'border-amber-500 bg-amber-500/20 text-amber-300'
+                  : 'border-zinc-700/80 bg-zinc-900 text-zinc-200 hover:border-amber-500/60 hover:text-amber-300'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

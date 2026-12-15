@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v2.2.1** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v2.3.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -52,7 +52,8 @@ This roadmap tracks planned enhancements after the live **v2.2.1** release (`htt
 - [x] **In-App Marketplace Price Guide (Shipped in v2.0.0):** Displays `lowest_price`, `num_for_sale`, and community `have` / `want` demand ratio inside `ItemForm` and `ItemDetailModal`.
 - [x] **Trilingual UI Parity `EN / ES / FR` (Shipped in v2.1.0):** Full French dictionary (`fr.json`), browser auto-detection, header cycle (`EN`→`ES`→`FR`), localized vinyl side headers (`Face A`/`Face B`, `Disque`), and French world map country names enforced by `tests/i18nParity.test.tsx`.
 - [x] **Multi-Currency, Intermediate Median Valuation & Collection Backfill (Shipped in v2.2.0):** Statistical median (`discogs_median`) across Discogs Goldmine `price_suggestions` when ungraded, `curr_abbr` currency queries + cached daily ECB FX conversion (`api.frankfurter.dev`), prominent 1-tap **Fetch Missing Reference Values** button on Collection home, Seller Settings `401` guidance, and safe bulk purchase-currency relabeling in Settings.
-- [x] **Interactive Filtered Inventory KPIs, Dual-Price Cards & Masked Settings Credentials (Shipped in v2.2.1):** Side-by-side **Spent** & **Ref. Value** cards on Collection home that dynamically filter when tapping **Total / Vinyls / CDs**, paid + reference prices displayed on every grid & list card, and masked credential inputs (`type="password"`) with independent show/hide eye toggles in Settings.
+- [x] **Interactive Filtered Inventory KPIs, Dual-Price Cards & Masked Settings Credentials (Shipped in v2.2.1–v2.2.2):** Side-by-side **Spent** & **Ref. Value** cards on Collection home that dynamically filter when tapping **Total / Vinyls / CDs**, paid + reference prices displayed on every grid & list card, playable-grade Discogs median (`VG`/`VG+`/`NM`), live Seller Settings test diagnostic, and masked credential inputs (`type="password"`) with independent show/hide eye toggles in Settings.
+- [x] **In-App Help & FAQ Page + Always-Accessible `?` Icon (Shipped in v2.3.0):** Sticky top-right `?` help icon, hamburger drawer & Settings shortcut opening a trilingual (`EN`/`ES`/`FR`) Help & FAQ view with step-by-step BYOK token setup guides (Discogs PAT + Seller Settings/PayPal, Gemini AI, Google Drive OAuth, Multi-Currency) and interactive FAQs, mirrored in `README.md` & `SETUP_GUIDE.md`.
 - [ ] **Exact Pressing Identification (Matrix/Runout):** Deepen pressing selection using matrix/runout etching and country/pressing picker UI.
 - [ ] **Automated "Treasure" Scoring:** Flag high-value finds automatically when Discogs market value significantly exceeds the thrift-store sticker price (`estimatedRoiPct >= userThreshold`).
 - [ ] **Two-Way Discogs Collection Import/Sync (Optional):** Import an existing Discogs collection into `IndexedDB` and optionally push new scans back to Discogs.

@@ -111,4 +111,4 @@ export type SyncStatus =
   | 'reconnect_needed'
   | 'error';
 
-export type AppTab = 'collection' | 'scan' | 'add' | 'stats' | 'settings' | 'about';
+export type AppTab = 'collection' | 'scan' | 'add' | 'stats' | 'settings' | 'help' | 'about';

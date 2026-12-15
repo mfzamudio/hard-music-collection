@@ -9,6 +9,7 @@ import {
 } from '../src/theme';
 import { AppShell } from '../src/components/layout/AppShell';
 import { AboutPage } from '../src/pages/AboutPage';
+import { HelpPage } from '../src/pages/HelpPage';
 import {
   APP_VERSION,
   FEEDBACK_EMAIL,
@@ -113,5 +114,90 @@ describe('v1.10 navigation drawer, theme switcher, and About page', () => {
 
     const emailLink = screen.getByRole('link', { name: /Send Email/i });
     expect(emailLink.getAttribute('href')).toContain(`mailto:${FEEDBACK_EMAIL}`);
+  });
+
+  it('opens Help & FAQ directly from the sticky header ? icon and toggles back to Collection', () => {
+    const onSelectTab = vi.fn();
+
+    const { rerender } = render(
+      <ThemeProvider>
+        <I18nProvider>
+          <AppShell
+            activeTab="collection"
+            onSelectTab={onSelectTab}
+            syncStatus="not_connected"
+            onSyncTap={vi.fn()}
+            isOnline
+            toastMessage={null}
+          >
+            <div>Body</div>
+          </AppShell>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    const helpBtn = screen.getByRole('button', { name: /Help & FAQ/i });
+    expect(helpBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(helpBtn);
+    expect(onSelectTab).toHaveBeenCalledWith('help');
+
+    rerender(
+      <ThemeProvider>
+        <I18nProvider>
+          <AppShell
+            activeTab="help"
+            onSelectTab={onSelectTab}
+            syncStatus="not_connected"
+            onSyncTap={vi.fn()}
+            isOnline
+            toastMessage={null}
+          >
+            <div>Help Body</div>
+          </AppShell>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    const activeHelpBtn = screen.getByRole('button', { name: /Help & FAQ/i });
+    expect(activeHelpBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(activeHelpBtn);
+    expect(onSelectTab).toHaveBeenLastCalledWith('collection');
+  });
+
+  it('renders HelpPage with collapsible BYOK token guides, FAQs, and Settings navigation CTA', () => {
+    const onGoToSettings = vi.fn();
+    const onOpenAbout = vi.fn();
+
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <HelpPage onGoToSettings={onGoToSettings} onOpenAbout={onOpenAbout} />
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    // Discogs guide open by default showing Developer & Seller Settings links
+    expect(screen.getByRole('link', { name: /Get free token/i }).getAttribute('href')).toBe(
+      'https://www.discogs.com/settings/developers',
+    );
+    expect(
+      screen.getByRole('link', { name: /Open Discogs Seller Settings/i }).getAttribute('href'),
+    ).toBe('https://www.discogs.com/settings/seller');
+
+    // Expanding Gemini guide reveals Google AI Studio link
+    fireEvent.click(screen.getByRole('button', { name: /Gemini AI Cover & Tracklist Scanner/i }));
+    expect(screen.getByRole('link', { name: /Google AI Studio/i }).getAttribute('href')).toBe(
+      'https://aistudio.google.com/apikey',
+    );
+
+    // Expanding FAQ item shows offline answer
+    fireEvent.click(screen.getByRole('button', { name: /Does the app work offline/i }));
+    expect(screen.getByText(/3-tier duplicate detector/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Open Settings/i }));
+    expect(onGoToSettings).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /About & Feedback/i }));
+    expect(onOpenAbout).toHaveBeenCalledTimes(1);
   });
 });

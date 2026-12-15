@@ -21,7 +21,7 @@ This file preserves verified architectural decisions, live production details, a
 
 | Area | Primary Files | Key Invariants |
 | :--- | :--- | :--- |
-| **App Entry, Tabs & Theme** | `src/App.tsx`, `src/components/layout/AppShell.tsx`, `src/theme/index.tsx`, `src/pages/AboutPage.tsx` | State-driven navigation (`collection`, `scan`, `add`, `stats`, `settings`, `about`) via 5-icon bottom bar + top-left hamburger drawer (`☰`). **Do not switch to History API paths** — state-driven views prevent GitHub Pages subpath 404s on reload. Theme supports `dark`, `light` (Daily), and `system` via `ThemeProvider` + `html.light` CSS token overrides. |
+| **App Entry, Tabs & Theme** | `src/App.tsx`, `src/components/layout/AppShell.tsx`, `src/theme/index.tsx`, `src/pages/HelpPage.tsx`, `src/pages/AboutPage.tsx` | State-driven navigation (`collection`, `scan`, `add`, `stats`, `settings`, `help`, `about`) via 5-icon bottom bar + top-left hamburger drawer (`☰`) + sticky top-right `?` Help icon. **Do not switch to History API paths** — state-driven views prevent GitHub Pages subpath 404s on reload. Theme supports `dark`, `light` (Daily), and `system` via `ThemeProvider` + `html.light` CSS token overrides. |
 | **Local Persistence** | `src/db/database.ts`, `src/db/repository.ts`, `src/types/collection.ts` | Dexie.js (`IndexedDB`, DB `hard_music_collection_db`). Every delete MUST be a **soft delete** (`deletedAt = ISO`, `updatedAt = ISO`) so deletions propagate across devices via Google Drive sync instead of resurrecting. |
 | **Duplicate Engine** | `src/services/normalize.ts`, `src/services/duplicateDetector.ts` | 3 priority tiers: (1) Exact barcode with UPC-A 12-digit ↔ EAN-13 leading-`0` equivalence, (2) Exact alphanumeric catalog #, (3) Normalized artist+title (diacritics/punctuation/leading `"the"` stripped + Jaccard ≥ 0.75). Always ignores records with `deletedAt`. |
 | **Camera Scanners** | `src/components/scanner/BarcodeScanner.tsx`, `CoverAIScanner.tsx`, `src/pages/ScanPage.tsx` | Barcode uses `1080p` rear camera, continuous autofocus (`focusMode: 'continuous'`), tap-to-refocus reticle, hardware zoom (`1x/2x/3x` presets + slider up to `5x`), native `BarcodeDetector` first, `@zxing/browser` fallback, optional torch & haptics. AI cover scanner supports **single or multi-record photos** (client-side 1280px JPEG → Gemini REST API returning `{ items: [...] }`) with a 1-by-1 review/import queue and live duplicate flags. |
@@ -80,7 +80,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 15 test files / 63 tests)
+npm run test    # Vitest suite (currently 15 test files / 65 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -105,7 +105,7 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v2.2.2` (`package.json`) — Multi-Currency (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) + Playable-Grade Intermediate/Median Discogs Valuation (`VG`/`VG+`/`NM`) + Seller Settings Live Connection Diagnostic + Collection-Home 1-Tap Price Backfill + Interactive Filtered Inventory KPIs (`Spent` & `Ref. Value` + dual-price cards) + Masked Settings Credentials with Eye Toggles + Trilingual (`EN`/`ES`/`FR`) Suite at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v2.3.0` (`package.json`) — In-App Trilingual Help & FAQ (`?` header icon + setup guides + FAQ) + Multi-Currency (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) + Playable-Grade Intermediate/Median Discogs Valuation (`VG`/`VG+`/`NM`) + Seller Settings Live Connection Diagnostic + Collection-Home 1-Tap Price Backfill + Interactive Filtered Inventory KPIs (`Spent` & `Ref. Value` + dual-price cards) + Masked Settings Credentials with Eye Toggles + Trilingual (`EN`/`ES`/`FR`) Suite at `https://mzamudio.com/hard-music-collection/`.
   - **Multi-Currency (`currency.ts` + `CurrencyProvider`)**: preferred currency selector in Settings (all 12 Discogs currencies), per-item purchase currency dropdown in `ItemForm`, live cached daily ECB FX rates via Frankfurter API (`api.frankfurter.dev`, $0, no API key), automatic FX conversion in Discogs valuations & `StatsPage` KPIs, and safe 1-tap bulk currency relabeling for existing records without altering numeric amounts.
   - **Collection-Home 1-Tap Missing Price Backfill + Intermediate Median Valuation**: prominent 1-tap *"Fetch Missing Reference Values"* button right beside *"Fetch Missing Covers"* on `CollectionPage`, statistical median (`discogs_median`) across Discogs Goldmine `price_suggestions` when ungraded (neither lowest nor highest), native `curr_abbr` support, and clear Seller Settings guidance when Discogs returns `401` on `price_suggestions`.
   - **Trilingual UI (`EN` / `ES` / `FR`)**: full French dictionary (`fr.json`), browser auto-detection, header cycle (`EN`→`ES`→`FR`), 3-way selector in Settings & drawer, French vinyl sides (`Face A`/`Face B`, `Face 1–4`, `Disque 1`), and French localized world map countries.
@@ -121,6 +121,7 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
   - **On-demand song lyrics viewer** (`LRCLIB` + `lyrics.ovh` + web fallback).
   - Offline-first `IndexedDB` + Google Drive LWW cloud sync (`drive.file`), Analytics tab + 30-column BI CSV/NDJSON exports, EN/ES bilingual UI.
 - **Release History (Recent Milestones):**
+  - `v2.3.0` — Always-accessible `?` Help & FAQ icon in header, drawer & Settings, trilingual `HelpPage.tsx` with collapsible BYOK token setup guides (Quick Start, Discogs PAT + Seller Settings/PayPal, Gemini AI, Google Drive OAuth, Multi-Currency) and 5 interactive FAQs, plus README BYOK token setup section.
   - `v2.2.2` — Playable-grade Discogs median (`VG`/`VG+`/`NM` → centered on `VG+`, avoiding damaged `P`/`F`/`G` skew), cross-format search penalty (`-45`), live `price_suggestions` Seller Settings probe in Settings `Test Connection`, `AddPage`/`ItemDetailModal` `initialValues` memoization fix, and refreshed `v2.2` README demo GIFs.
   - `v2.2.1` — Dual-price inventory cards (paid + reference value in Grid & List), interactive clickable `Total` / `Vinyls` / `CDs` cards dynamically filtering side-by-side `Spent` & `Ref. Value` totals, and masked Settings credentials (Google OAuth Client ID, Gemini Key, Discogs Token) with show/hide eye toggles.
   - `v2.2.0` — 12-currency multi-currency support (`CAD`/`USD`/`EUR`/`GBP`/`MXN` + 7 more) with cached daily ECB FX (`api.frankfurter.dev`), statistical intermediate median (`discogs_median`) across Discogs `price_suggestions`, Collection-home 1-tap **Fetch Missing Reference Values** backfill, Seller Settings `401` guidance, and safe bulk purchase-currency relabeling.
