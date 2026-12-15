@@ -21,6 +21,7 @@ import { ScanPage } from './pages/ScanPage';
 import { AddPage } from './pages/AddPage';
 import { StatsPage } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AboutPage } from './pages/AboutPage';
 
 export function App() {
   const { t } = useI18n();
@@ -228,8 +229,11 @@ export function App() {
           }}
           onDataMutated={scheduleBackgroundSync}
           onToast={showToast}
+          onOpenAbout={() => setActiveTab('about')}
         />
       )}
+
+      {activeTab === 'about' && <AboutPage />}
     </AppShell>
   );
 }

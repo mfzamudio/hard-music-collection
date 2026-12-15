@@ -9,7 +9,34 @@
     "scan": "Escanear",
     "add": "Agregar",
     "stats": "Stats",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "about": "Acerca de y Comentarios",
+    "openMenu": "Abrir menú de navegación",
+    "menuTitle": "Menú de navegación"
+  },
+  "theme": {
+    "title": "Tema",
+    "toggleAria": "Cambiar tema visual",
+    "dark": "Oscuro",
+    "light": "Claro",
+    "system": "Auto",
+    "settingsTitle": "Apariencia / Tema",
+    "settingsDesc": "Elige modo Oscuro, modo Claro (diurno) o seguir automáticamente el tema del teléfono."
+  },
+  "about": {
+    "title": "Acerca de y Comentarios",
+    "description": "PWA gratuita y offline-first para coleccionistas de Vinilos y CDs: escanea discos en tienda, evita duplicados, consulta canciones y letras, y sincroniza de forma privada con Google Drive.",
+    "publisherTitle": "Publicación y Enlaces",
+    "publishedBy": "Publicado por",
+    "website": "Sitio Web",
+    "githubRepo": "Repositorio GitHub",
+    "feedbackTitle": "Comentarios y Sugerencias",
+    "feedbackDesc": "¿Encontraste un error o tienes una idea para mejorar la app? Abre un Issue en GitHub o envía un correo.",
+    "githubIssues": "Abrir GitHub Issue",
+    "sendEmail": "Enviar Correo",
+    "privacyTitle": "Privacidad y Modo Local",
+    "privacyDesc": "Tu inventario vive localmente en IndexedDB en tu dispositivo. Tus claves API nunca salen de tu teléfono, Google Drive usa el permiso restringido drive.file y no hay servidores de rastreo.",
+    "settingsHint": "Autor, enlaces y comentarios"
   },
   "sync": {
     "synced": "Sincronizado",

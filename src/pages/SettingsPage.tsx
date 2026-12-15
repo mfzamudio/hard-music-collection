@@ -1,18 +1,26 @@
 import React, { useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronRight,
   Cloud,
   Download,
   Globe,
+  Info,
   KeyRound,
   Loader2,
+  Monitor,
+  Moon,
+  Palette,
   RefreshCw,
+  Sun,
   Trash2,
   Upload,
   Vibrate,
   AlertCircle,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { useTheme } from '../theme';
+import { APP_VERSION } from '../appMeta';
 import type { SyncStatus } from '../types/collection';
 import {
   clearAllLocalItems,
@@ -47,6 +55,7 @@ interface SettingsPageProps {
   onDriveDisconnect: () => void;
   onDataMutated: () => void;
   onToast: (message: string) => void;
+  onOpenAbout?: () => void;
 }
 
 export function SettingsPage({
@@ -56,8 +65,10 @@ export function SettingsPage({
   onDriveDisconnect,
   onDataMutated,
   onToast,
+  onOpenAbout,
 }: SettingsPageProps) {
   const { lang, setLang, t } = useI18n();
+  const { themeMode, setThemeMode } = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [driveClientId, setDriveClientIdState] = useState(getGoogleClientId);
@@ -183,6 +194,38 @@ export function SettingsPage({
               }`}
             >
               {code === 'en' ? 'English (EN)' : 'Español (ES)'}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Appearance / Theme Mode */}
+      <section className="rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-100">
+          <Palette className="h-4 w-4 text-amber-400" />
+          <span>{t('theme.settingsTitle')}</span>
+        </div>
+        <p className="text-xs text-zinc-400">{t('theme.settingsDesc')}</p>
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              { mode: 'dark', label: t('theme.dark'), icon: <Moon className="h-3.5 w-3.5" /> },
+              { mode: 'light', label: t('theme.light'), icon: <Sun className="h-3.5 w-3.5" /> },
+              { mode: 'system', label: t('theme.system'), icon: <Monitor className="h-3.5 w-3.5" /> },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.mode}
+              type="button"
+              onClick={() => setThemeMode(opt.mode)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+                themeMode === opt.mode
+                  ? 'border-amber-500 bg-amber-500/20 text-amber-300'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {opt.icon}
+              <span>{opt.label}</span>
             </button>
           ))}
         </div>
@@ -441,6 +484,26 @@ export function SettingsPage({
           />
         </button>
       </section>
+
+      {/* About & Feedback Link */}
+      {onOpenAbout && (
+        <button
+          type="button"
+          onClick={onOpenAbout}
+          className="flex w-full items-center justify-between rounded-3xl border border-zinc-800/90 bg-zinc-900/60 p-4 text-left transition hover:border-amber-500/50 active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-2.5">
+            <Info className="h-4 w-4 text-amber-400" />
+            <div>
+              <p className="text-sm font-bold text-zinc-100">{t('nav.about')}</p>
+              <p className="text-xs text-zinc-400">
+                v{APP_VERSION} · {t('about.settingsHint')}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-zinc-500" />
+        </button>
+      )}
 
       {/* Danger Zone */}
       <section className="rounded-3xl border border-rose-500/25 bg-rose-500/5 p-4 space-y-2.5">

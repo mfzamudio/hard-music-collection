@@ -332,7 +332,7 @@ export function CollectionPage({
                 )}
 
                 <span
-                  className={`absolute left-2 top-2 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
+                  className={`cover-badge-overlay absolute left-2 top-2 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide backdrop-blur-sm ${
                     item.format === 'vinyl'
                       ? 'bg-zinc-950/75 text-amber-300 ring-1 ring-amber-400/35'
                       : 'bg-zinc-950/75 text-sky-300 ring-1 ring-sky-400/35'
@@ -344,7 +344,7 @@ export function CollectionPage({
                 {item.isTreasure && (
                   <span
                     aria-label={t('collection.treasureBadge')}
-                    className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-950/75 text-amber-400 ring-1 ring-amber-400/40 backdrop-blur-sm"
+                    className="cover-badge-overlay absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-950/75 text-amber-400 ring-1 ring-amber-400/40 backdrop-blur-sm"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                   </span>

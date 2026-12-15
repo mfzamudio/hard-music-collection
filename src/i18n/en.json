@@ -9,7 +9,34 @@
     "scan": "Scan",
     "add": "Add",
     "stats": "Stats",
-    "settings": "Settings"
+    "settings": "Settings",
+    "about": "About & Feedback",
+    "openMenu": "Open navigation menu",
+    "menuTitle": "Navigation menu"
+  },
+  "theme": {
+    "title": "Theme",
+    "toggleAria": "Switch appearance theme",
+    "dark": "Dark",
+    "light": "Daily",
+    "system": "System",
+    "settingsTitle": "Appearance / Theme",
+    "settingsDesc": "Choose Dark mode, Daily (Light) mode, or follow your phone's system theme."
+  },
+  "about": {
+    "title": "About & Feedback",
+    "description": "Offline-first, zero-cost Vinyl & CD inventory PWA built for crate-diggers to scan records in-store, prevent duplicate purchases, browse tracklists & lyrics, and sync privately to Google Drive.",
+    "publisherTitle": "Publisher & Links",
+    "publishedBy": "Published by",
+    "website": "Website",
+    "githubRepo": "GitHub Repo",
+    "feedbackTitle": "Feedback & Suggestions",
+    "feedbackDesc": "Spotted a bug or have a feature idea? Open a GitHub Issue or send an email directly.",
+    "githubIssues": "Open GitHub Issue",
+    "sendEmail": "Send Email",
+    "privacyTitle": "Local-First & Privacy",
+    "privacyDesc": "Your collection lives locally in IndexedDB on your device. API keys stay strictly on-device, Google Drive sync uses the restricted drive.file scope, and there are zero tracking servers.",
+    "settingsHint": "Publisher, links & feedback"
   },
   "sync": {
     "synced": "Synced",

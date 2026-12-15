@@ -1,6 +1,6 @@
 # Product Roadmap: Hard Music Collection
 
-This roadmap tracks planned enhancements after the live **v1.9.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
+This roadmap tracks planned enhancements after the live **v1.10.0** release (`https://mzamudio.com/hard-music-collection/`), preserving our **$0/month** static-first, offline-first architecture wherever possible.
 
 ---
 
@@ -12,11 +12,11 @@ This roadmap tracks planned enhancements after the live **v1.9.0** release (`htt
 
 ---
 
-## v1.10 — Navigation Drawer, Theme Switcher & About Page
+## v1.10 — Navigation Drawer, Theme Switcher & About Page (Shipped in v1.10.0)
 
-- [ ] **Top-Left Hamburger Navigation Drawer:** Add a standard `☰` menu button on the **top-left** of the header opening a slide-over navigation drawer (including all main views + **About**), while preserving the existing 5-icon bottom tab bar.
-- [ ] **About & Feedback Page:** Add a state-driven `about` view (accessible from the hamburger drawer) displaying publisher details (Mario Zamudio), app version, website (`https://mzamudio.com`), GitHub repository (`https://github.com/mfzamudio/hard-music-collection`), and direct feedback channels (GitHub Issues + `mailto:mzamudio+hardmusiccollection@gmail.com`).
-- [ ] **Dark / Light / System Theme Selector:** Add a theme switcher button next to the language (`EN`/`ES`) toggle in the header cycling/selecting **Dark**, **Light (Daily)**, and **System (Device)** modes with full Tailwind v4 light/dark contrast support across all pages and modals.
+- [x] **Top-Left Hamburger Navigation Drawer:** Add a standard `☰` menu button on the **top-left** of the header opening a slide-over navigation drawer (including all main views + **About**), while preserving the existing 5-icon bottom tab bar.
+- [x] **About & Feedback Page:** Add a state-driven `about` view (accessible from the hamburger drawer) displaying publisher details (Mario Zamudio), app version, website (`https://mzamudio.com`), GitHub repository (`https://github.com/mfzamudio/hard-music-collection`), and direct feedback channels (GitHub Issues + `mailto:mzamudio+hardmusiccollection@gmail.com`).
+- [x] **Dark / Light / System Theme Selector:** Add a theme switcher button next to the language (`EN`/`ES`) toggle in the header cycling/selecting **Dark**, **Light (Daily)**, and **System (Device)** modes with full Tailwind v4 light/dark contrast support across all pages and modals.
 
 ---
 

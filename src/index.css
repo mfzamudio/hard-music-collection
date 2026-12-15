@@ -1,5 +1,70 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light ("Daily") mode semantic palette overrides with AA/AAA text contrast */
+html.light {
+  --color-zinc-950: #f4f4f6;
+  --color-zinc-900: #ffffff;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-400: #52525b;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-200: #27272a;
+  --color-zinc-100: #09090b;
+
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+
+  --color-rose-100: #881337;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+}
+
+/* Keep crisp dark ink on bright accent CTA buttons in Light mode */
+html.light .bg-amber-500.text-zinc-950,
+html.light .bg-amber-400.text-zinc-950,
+html.light .bg-emerald-500.text-zinc-950,
+html.light .bg-sky-500.text-zinc-950,
+html.light .bg-violet-500.text-zinc-950 {
+  color: #09090b;
+}
+
+/* Keep camera viewport overlays dark & legible regardless of page theme */
+html.light .camera-viewport-surface {
+  --color-zinc-950: #09090b;
+  --color-zinc-900: #18181b;
+  --color-zinc-800: #27272a;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-200: #e4e4e7;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-emerald-300: #6ee7b7;
+}
+
+/* Keep floating badges over album artwork dark & readable in Light mode */
+html.light .cover-badge-overlay {
+  background-color: rgba(9, 9, 11, 0.78);
+  color: #f4f4f5;
+}
+
 @layer base {
   html,
   body,
@@ -9,8 +74,8 @@
   }
 
   body {
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: var(--color-zinc-950);
+    color: var(--color-zinc-100);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }

@@ -9,6 +9,22 @@
     <meta name="description" content="Offline-first Vinyl & CD collection manager with barcode & AI cover scanning and Google Drive sync." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Hard Music Collection</title>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('hmc_theme_mode') || 'dark';
+          var isDark =
+            mode === 'dark' ||
+            (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.classList.toggle('light', !isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#09090b' : '#f8fafc');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-500/30">
     <div id="root"></div>

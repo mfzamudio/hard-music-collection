@@ -21,7 +21,7 @@ This file preserves verified architectural decisions, live production details, a
 
 | Area | Primary Files | Key Invariants |
 | :--- | :--- | :--- |
-| **App Entry & Tabs** | `src/App.tsx`, `src/components/layout/AppShell.tsx` | State-driven 5-tab navigation (`collection`, `scan`, `add`, `stats`, `settings`). **Do not switch to History API paths** — state-driven tabs prevent GitHub Pages subpath 404s on reload. |
+| **App Entry, Tabs & Theme** | `src/App.tsx`, `src/components/layout/AppShell.tsx`, `src/theme/index.tsx`, `src/pages/AboutPage.tsx` | State-driven navigation (`collection`, `scan`, `add`, `stats`, `settings`, `about`) via 5-icon bottom bar + top-left hamburger drawer (`☰`). **Do not switch to History API paths** — state-driven views prevent GitHub Pages subpath 404s on reload. Theme supports `dark`, `light` (Daily), and `system` via `ThemeProvider` + `html.light` CSS token overrides. |
 | **Local Persistence** | `src/db/database.ts`, `src/db/repository.ts`, `src/types/collection.ts` | Dexie.js (`IndexedDB`, DB `hard_music_collection_db`). Every delete MUST be a **soft delete** (`deletedAt = ISO`, `updatedAt = ISO`) so deletions propagate across devices via Google Drive sync instead of resurrecting. |
 | **Duplicate Engine** | `src/services/normalize.ts`, `src/services/duplicateDetector.ts` | 3 priority tiers: (1) Exact barcode with UPC-A 12-digit ↔ EAN-13 leading-`0` equivalence, (2) Exact alphanumeric catalog #, (3) Normalized artist+title (diacritics/punctuation/leading `"the"` stripped + Jaccard ≥ 0.75). Always ignores records with `deletedAt`. |
 | **Camera Scanners** | `src/components/scanner/BarcodeScanner.tsx`, `CoverAIScanner.tsx`, `src/pages/ScanPage.tsx` | Barcode uses `1080p` rear camera, continuous autofocus (`focusMode: 'continuous'`), tap-to-refocus reticle, hardware zoom (`1x/2x/3x` presets + slider up to `5x`), native `BarcodeDetector` first, `@zxing/browser` fallback, optional torch & haptics. AI cover scanner supports **single or multi-record photos** (client-side 1280px JPEG → Gemini REST API returning `{ items: [...] }`) with a 1-by-1 review/import queue and live duplicate flags. |
@@ -71,7 +71,7 @@ This file preserves verified architectural decisions, live production details, a
 Always run before committing/pushing:
 
 ```bash
-npm run test    # Vitest suite (currently 10 test files / 39 tests)
+npm run test    # Vitest suite (currently 11 test files / 42 tests)
 npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 ```
 
@@ -86,12 +86,14 @@ npm run build   # Strict tsc -b && vite build + Workbox PWA generation
 - `tests/analyticsEngine.test.ts` — Sample-sized KPIs/ROI, local vs. global genre aggregation, country stats, 30-column Analytics CSV/NDJSON exports.
 - `tests/v19Ui.test.tsx` — Gemini capacity error detection, CoverAIScanner same-photo retry without retaking/recompressing, promoted ItemForm quick-entry fields, CollectionPage 2-column grid default & Grid/List persistence.
 - `tests/barcodeScanner.test.tsx` — Combined camera constraint preservation (`focusMode` + `zoom` + `torch`), center ROI crop bounds, BarcodeDetector format filtering, and manual barcode entry fallback.
+- `tests/v110NavigationTheme.test.tsx` — Theme mode resolution/cycling (`dark`/`light`/`system`), top-left hamburger drawer navigation to About, 5-icon bottom bar preservation, and About/Feedback links.
 
 ---
 
 ## 5. Current Status & Next Priorities
 
-- **Current Release:** `v1.9.1` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+- **Current Release:** `v1.10.0` (`package.json`) — Live & Verified on Android at `https://mzamudio.com/hard-music-collection/`.
+  - **Top-left hamburger navigation drawer (`☰`)**, **About & Feedback page** (`mzamudio.com`, GitHub, GitHub Issues, `mailto:`), and **Dark / Daily (Light) / System theme switcher** next to language toggle (and in Settings/drawer).
   - `1080p` barcode scanning with combined AF+zoom+torch constraints, debounced AF re-lock on zoom, multi-lens switcher, hybrid `BarcodeDetector` + ZXing `TRY_HARDER` center-ROI decoding, and manual barcode entry fallback (iTunes UPC + MusicBrainz fallback).
   - Single & **multi-record** Gemini AI cover scanning (`gemini-3.5-flash-lite`) with 1-by-1 import queue, live duplicate alerts, and **1-tap retry of the same captured photo** (for both cover & tracklist AI scans) on transient Gemini capacity errors.
   - **2-column large cover gallery** on Collection home (with persisted Grid/List view toggle) and **promoted quick-entry fields** (Purchase Price, Store Name, Media Condition) always visible on the initial `ItemForm`.

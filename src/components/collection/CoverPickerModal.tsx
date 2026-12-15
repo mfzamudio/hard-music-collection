@@ -235,7 +235,7 @@ export function CoverPickerModal({
                             className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide backdrop-blur-sm ${
                               cand.source === 'wikipedia'
                                 ? 'bg-emerald-500/85 text-zinc-950'
-                                : 'bg-zinc-950/75 text-zinc-200'
+                                : 'cover-badge-overlay bg-zinc-950/75 text-zinc-200'
                             }`}
                           >
                             {cand.source === 'wikipedia' ? 'Wikipedia' : 'iTunes'}

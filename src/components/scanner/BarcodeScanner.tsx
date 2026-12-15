@@ -615,7 +615,7 @@ export function BarcodeScanner({ onDetected, paused = false }: BarcodeScannerPro
     <div className="space-y-3">
       <div
         onClick={(e) => void triggerTapToRefocus(e)}
-        className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 aspect-[4/3] select-none"
+        className="camera-viewport-surface relative overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 aspect-[4/3] select-none"
       >
         <video
           ref={videoRef}
